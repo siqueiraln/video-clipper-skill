@@ -95,6 +95,7 @@ class Timeline:
 
     def __init__(self, parts, offset, fps):
         self.fps, self.offset, self.pieces, at = fps, offset, [], 0
+        self.asked = parts  # as written in the edit file; load() keeps them when the pauses come out
         for a, b in parts:
             first = round((a - offset) * fps)
             n = round((b - offset) * fps) - first  # both ends rounded alike: parts that touch stay touching
@@ -153,7 +154,8 @@ class Timeline:
             if heard <= 0.3 * (e - w["t"]):  # only a sliver of it, or nothing
                 later = [q for q in self.pieces if 0 <= q["a"] - w["t"] < 2]
                 before = any(0 <= w["t"] - q["b"] < 2 for q in self.pieces)
-                if not (later and before):
+                asked = any(w["t"] < y + 0.05 and e > x - 0.05 for x, y in self.asked)
+                if not (later and before and asked):
                     continue  # its part was left out
                 p = min(later, key=lambda q: q["a"])
             t = self.sec(p, w["t"])
