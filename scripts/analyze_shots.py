@@ -26,7 +26,7 @@ import sys
 import cv2
 import numpy as np
 
-from common import FACE_MODEL, load_json, output_size, save_json, utf8
+from common import FACE_MODEL, load_json, output_size, save_json, topic_boxes, utf8
 
 utf8()
 ap = argparse.ArgumentParser()
@@ -46,13 +46,23 @@ def opt(key, default):
 
 
 OUT_W, OUT_H = output_size(S)
+FULL_W, FULL_H = OUT_W, OUT_H
+TOPIC = opt("clip_format", "standard") == "topic"
+if TOPIC:  # lay out the speaker's part only; the rest of the frame is the picture and the title band
+    if FULL_H <= FULL_W:
+        sys.exit("clip_format: topic needs orientation: vertical")
+    OUT_H = topic_boxes(FULL_W, FULL_H)[2][3]
 PORTRAIT = OUT_H >= OUT_W
+FACE_Y = 0.27 if TOPIC else 0.42  # face height in the crop; higher in topic, to leave room for the captions
 ANGLE = opt("angle_mode", "auto")
 ARRANGE = opt("multi_layout", "auto")
 MAX_PANELS = max(1, int(opt("max_panels", 4)))
 FOCUS = opt("single_focus", "auto")
 SCREEN = opt("screen_content", "auto")
 FOLLOW = opt("crop_follow", "auto")
+if TOPIC:
+    ANGLE = "single"
+    FOCUS = "speaker" if FOCUS == "auto" else FOCUS
 
 cap = cv2.VideoCapture(A.video)
 FPS = cap.get(cv2.CAP_PROP_FPS) or 30
@@ -160,7 +170,7 @@ while frame is not None:
     i = len(times)
     times.append(t)
     g = cv2.cvtColor(cv2.resize(frame, (w2, h2)), cv2.COLOR_BGR2GRAY)
-    tiles_per.append(tiles_of(g))
+    tiles_per.append([(0, 0, W, H)] if TOPIC else tiles_of(g))  # dark studio sets look like webcam dividers
     small = cv2.resize(frame, (96, 54)).astype(np.float32)
     diffs.append(0.0 if prev is None else float(np.abs(small - prev).mean()))
     prev = small
@@ -229,6 +239,20 @@ def faces_in(i, region, min_frac=0.06):
     return [f for f in found_faces[i] if f[2] >= m and x0 <= f[0] < x1 and y0 <= f[1] < y1]
 
 
+FROZEN = 0.5  # grey levels: a printed face only has compression noise (~0.1), the stillest person measured 1.7
+
+
+def frozen(person):
+    """A photo or poster on the wall: the pixels of the face don't change."""
+    half, diffs_ = person["size"] / 2, []
+    for q in person["pts"]:
+        g, gp = grays.get(q[0]), grays.get(q[0] - 3)
+        if gp is not None:
+            x0, x1, y0, y1 = (max(0, int(v / SC)) for v in (q[1] - half, q[1] + half, q[2] - half, q[2] + half))
+            diffs_.append(float(np.abs(g[y0:y1, x0:x1].astype(np.int16) - gp[y0:y1, x0:x1]).mean()))
+    return len(diffs_) >= 5 and float(np.median(diffs_)) < FROZEN
+
+
 def clusters_in(region, idx):
     """Group face detections across frames into people: [{cx, cy, size, seen, pts: [(frame, cx, cy, mouth, eyes)]}]."""
     cl = []
@@ -256,6 +280,8 @@ def clusters_in(region, idx):
             best["pts"].append((i, cx, cy, mouth, eyes))
     need = max(2, int(len(idx) * 0.25))
     cl = sorted([c for c in cl if c["seen"] >= need], key=lambda c: -c["size"])
+    if TOPIC:
+        cl = [c for c in cl if not frozen(c)] or cl
     # faces much smaller than the main one are posters, photos or a TV in the background, not another person
     return [c for c in cl if c["size"] >= cl[0]["size"] * 0.55] if cl else []
 
@@ -356,7 +382,7 @@ def content_box(tile, idx):
 
 
 # ---------------------------------------------------------------- framing helpers
-def fit_rect(region, focus, aspect, face_y=0.42, height=None):
+def fit_rect(region, focus, aspect, face_y=FACE_Y, height=None):
     """A rect of the given aspect inside region, centred on focus (face at face_y of the height)."""
     x0, y0, x1, y1 = region
     rw, rh = x1 - x0, y1 - y0
@@ -374,7 +400,7 @@ def content_panel(region, aspect):
     x0, y0, x1, y1 = region
     rw, rh = x1 - x0, y1 - y0
     keep = min(1.0, (rh * aspect) / rw) if rw / rh > aspect else min(1.0, (rw / aspect) / rh)
-    if keep < 0.6:
+    if keep < 0.6 and not TOPIC:  # in a podcast, no face usually means a head turned away: keep the shot full
         return {"src": [x0, y0, rw, rh], "mode": "contain"}
     return {"src": fit_rect(region, ((x0 + x1) / 2, (y0 + y1) / 2), aspect, 0.5), "mode": "cover"}
 
@@ -383,11 +409,14 @@ def face_panel(region, person, aspect, tight):
     size = person["size"]
     rh = region[3] - region[1]
     height = None
-    if tight:  # several people share one shot: head-and-shoulders crop per person
+    if TOPIC:  # as much of the shot as still leaves the face at FACE_Y
+        below = (region[3] - person["cy"]) / (1 - FACE_Y)
+        height = min(rh, max(size * 5, rh * 0.5), max(below, size * 2.4, rh * 0.5))
+    elif tight:  # several people share one shot: head-and-shoulders crop per person
         height = max(size * 3.2, rh * 0.35)
     elif size < rh * 0.12:  # far away (stage, wide shot): zoom in a little
         height = max(size * 6, rh * 0.75)
-    return {"src": fit_rect(region, (person["cx"], person["cy"]), aspect, 0.42, height), "mode": "cover",
+    return {"src": fit_rect(region, (person["cx"], person["cy"]), aspect, FACE_Y, height), "mode": "cover",
             "_person": person, "_region": region, "_height": height}
 
 
@@ -465,7 +494,7 @@ def tracked(panel, box, seg_start_frame, idx):
     for f, x, y in zip(fr, xs_s, ys_s):
         if last is not None and f - last < FPS * 0.5:
             continue
-        r = fit_rect(region, (x, y), aspect, 0.42, height)
+        r = fit_rect(region, (x, y), aspect, FACE_Y, height)
         keys.append([round(times[int(f)] - times[seg_start_frame], 3), r[0], r[1]])
         last = f
     if len(keys) >= 2:
@@ -572,7 +601,7 @@ for a, b in shots:
         facecam = None
         # a facecam is a small face that stays put in a corner. Check every face, not just the biggest: in games
         # and films the characters' faces are often bigger than the streamer's
-        for p in people:
+        for p in [] if TOPIC else people:
             rel_x, rel_y = (p["cx"] - region[0]) / cw, (p["cy"] - region[1]) / ch
             xs = [q[1] for q in p["pts"]]
             # still = moves less than about its own size (a streamer shifting in their chair), unlike game characters
@@ -635,7 +664,14 @@ for s in segments:
         continue
     merged.append(s)
 
-save_json(A.out, {"source": {"path": A.video, "w": W, "h": H, "fps": FPS}, "out": {"w": OUT_W, "h": OUT_H},
+if TOPIC:
+    top = FULL_H - OUT_H
+    for s in merged:
+        s["panels"] = [dict(p, box=[p["box"][0], p["box"][1] + top, *p["box"][2:]]) for p in s["panels"]]
+        s["faces"] = [[x, y + top, size] for x, y, size in s["faces"]]
+
+save_json(A.out, {"source": {"path": A.video, "w": W, "h": H, "fps": FPS}, "out": {"w": FULL_W, "h": FULL_H},
+                  "format": "topic" if TOPIC else "standard",
                   "start": A.start, "end": A.end, "offset": A.offset, "segments": merged})
 for s in merged:
     desc = " ".join(f"{p['mode'][:3]}{'~' if 'track' in p else ''}{p['src']}" for p in s["panels"])

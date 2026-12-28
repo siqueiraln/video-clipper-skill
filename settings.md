@@ -54,6 +54,14 @@ avoid_explicit: false         # true = skip moments built on sexual content, slu
 # ─────────────────────────────── FRAME & LAYOUT ─────────────────────────────
 orientation: vertical         # vertical (9:16, Reels/Shorts/TikTok) | portrait (4:5) | square (1:1)
                               # | horizontal (16:9)
+clip_format: standard         # standard = the video fills the frame, laid out by the options below
+                              # topic    = vertical only, made for podcasts: a picture of the subject on top, a
+                              #            fixed band in the middle with the title (up to 3 lines), and whoever
+                              #            is talking below, followed by the crop. Captions stay in the speaker's
+                              #            part, off the face and clear of TikTok's buttons and description.
+                              #            Each clip needs a picture (build_clip.py --image)
+band_bg: "#D0021B"            # colour of the title band (clip_format: topic)
+band_text: "#FFFFFF"          # colour of the title in the band
 resolution: 1080              # short side in pixels: 720 | 1080 | 1440
 fps: 30                       # 30 = at most 30: renders ~2x faster than 60; a 24/25 fps source keeps its own
                               #      rate (converting 24 -> 30 would make motion stutter)

@@ -34,6 +34,20 @@ Horizontal output (16:9) uses side-by-side columns instead of top/bottom rows.
   the frame width within a shot.
 - `background_fill` (blur/black) is what shows around content that's shown whole (`mode: contain`).
 
+## The topic format (`clip_format: topic`)
+
+A different frame for podcasts, 1080x1920: the subject's picture (top 560 px), the title band (220 px) and the
+speaker (the rest). The analyzer lays out only the speaker's part:
+- one view, on whoever is talking (`single_focus: auto` means `speaker` here), with the face high in its part so
+  the captions fit under it
+- faces that never move (photos and posters on the wall) are ignored
+- webcam tiles are not looked for, because dark studio sets look like dividers: for a remote call, set each
+  segment's `src` by hand
+- a shot with no face found is a centre crop, never the whole picture over a blur
+
+Panels' `box` still uses the full frame: the speaker's part is `[0, 780, 1080, 1140]`.
+`--image-focus "50% 30%"` picks what stays visible when the picture is cropped to 1080x560: x then y, 0% = left/top.
+
 ## Reading the printed summary
 
 ```

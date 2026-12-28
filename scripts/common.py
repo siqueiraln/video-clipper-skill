@@ -78,6 +78,18 @@ def output_size(settings):
     return r, even(r * 16 / 9)
 
 
+# clip_format: topic. Subject picture on top, title band in the middle, the person talking below.
+TOPIC_BAND = (560 / 1920, 780 / 1920)  # where the band starts and ends, as a share of the height
+# what TikTok's own interface covers on a 1080x1920 screen: search bar, buttons, description
+TOPIC_SAFE = {"top": 130, "left": 60, "right": 140, "bottom": 484}
+
+
+def topic_boxes(w, h):
+    """(picture, band, speaker) output rects of the topic format."""
+    y1, y2 = (int(round(h * v / 2) * 2) for v in TOPIC_BAND)
+    return [0, 0, w, y1], [0, y1, w, y2 - y1], [0, y2, w, h - y2]
+
+
 def need(cmd):
     path = shutil.which(cmd)
     if not path:

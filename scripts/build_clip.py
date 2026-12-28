@@ -3,7 +3,8 @@
 Usage:
   python build_clip.py --run RUN_DIR --shots shots_1.json --start 1100.25 --end 1158.9 --id 1 \
       --title "Clip title" --settings run_settings.json --out clip_1.json \
-      [--captions captions_1.tokens.txt | captions_1.phrases.txt] [--emphasis "word,another"]
+      [--captions captions_1.tokens.txt | captions_1.phrases.txt] [--emphasis "word,another"] \
+      [--image subject.jpg [--image-focus "50% 30%"]]        (clip_format: topic)
   python build_clip.py --run RUN_DIR --start 1100.25 --end 1158.9 --list-words
       prints the exact words a tokens file must match, one per line (time, word)
 
@@ -18,12 +19,13 @@ Captions come from one of three places:
                   Use it for translations, where words don't map 1:1; words are spread across each phrase.
 """
 import argparse
+import hashlib
 import re
 import shutil
 import sys
 from pathlib import Path
 
-from common import PUBLIC, load_json, parse_time, save_json, utf8
+from common import PUBLIC, TOPIC_SAFE, load_json, parse_time, save_json, topic_boxes, utf8
 
 WINDOW_SLACK = 0.05  # a word starting this much before the clip start still belongs to it
 FILLERS = {"um", "uh", "umm", "uhh", "uhm", "er", "erm", "ah", "hmm", "mm", "mhm"}
@@ -88,11 +90,12 @@ def asset(path):
     if not src.exists():
         print(f"warning: {src} not found, skipping", file=sys.stderr)
         return None
-    dest = PUBLIC / "assets" / src.name
+    # named by content, so two clips can each use their own "photo.jpg"
+    dest = PUBLIC / "assets" / f"{hashlib.sha1(src.read_bytes()).hexdigest()[:10]}{src.suffix.lower()}"
     dest.parent.mkdir(parents=True, exist_ok=True)
-    if not dest.exists() or dest.stat().st_size != src.stat().st_size:
+    if not dest.exists():
         shutil.copy2(src, dest)
-    return f"assets/{src.name}"
+    return f"assets/{dest.name}"
 
 
 def caption_words(words, start, end, captions, s, emphasis):
@@ -197,7 +200,10 @@ def paginate(toks, markers, s, start):
     return [p for p in out if p["endMs"] > 0]
 
 
-def caption_y(panels, faces, s, out_w, out_h):
+TOPIC_FONT = 84  # largest caption size in the topic format, px at 1080 wide
+
+
+def caption_y(panels, faces, s, out_w, out_h, topic=False):
     """caption_position: auto. Start from the default spot of a shot (the line between split views, or 80% down)
     and move to the first alternative that doesn't cover any of `faces`."""
     portrait = out_h > out_w
@@ -208,6 +214,11 @@ def caption_y(panels, faces, s, out_w, out_h):
     half = float(s.get("font_size", 108) or 108) * scale * 0.6  # half a caption line (outline included)
     title_top = s.get("title", True) and s.get("title_position", "top") == "top"
     cands = [default, out_h * 0.8, out_h * 0.88, out_h * 0.66, out_h * (0.24 if title_top else 0.16)]
+
+    if topic:  # inside the speaker's part and above the app's description; a little lower only to clear a face
+        half = min(half, TOPIC_FONT * scale * 0.6)
+        low = out_h - TOPIC_SAFE["bottom"] * scale - half
+        cands = [low, low + 50 * scale, topic_boxes(out_w, out_h)[2][1] + half + 10 * scale]
 
     def overlap(y):
         tot = 0.0
@@ -221,7 +232,7 @@ def caption_y(panels, faces, s, out_w, out_h):
     return round(cands[best])
 
 
-def place_captions(pages, segs, s, out_w, out_h, fps):
+def place_captions(pages, segs, s, out_w, out_h, fps, topic=False):
     """One height per caption, held while it's on screen, so a caption that runs across a camera cut doesn't jump.
     It starts from the default spot of the shot the caption mostly sits in and avoids the faces of every shot it
     touches."""
@@ -233,7 +244,7 @@ def place_captions(pages, segs, s, out_w, out_h, fps):
             continue
         home = segs[max(over)[1]]
         faces = [f for _, i in over for f in segs[i].get("faces", [])]
-        p["y"] = caption_y(home["panels"], faces, s, out_w, out_h)
+        p["y"] = caption_y(home["panels"], faces, s, out_w, out_h, topic)
 
 
 def style_of(s):
@@ -272,6 +283,12 @@ def style_of(s):
     }
 
 
+def topic_of(s, image, focus, out_w, out_h):
+    picture, band, _ = topic_boxes(out_w, out_h)
+    return {"image": asset(image), "imageFocus": focus, "imageBox": picture, "bandBox": band,
+            "bandBg": s.get("band_bg") or "#D0021B", "bandText": s.get("band_text") or "#FFFFFF", "safe": TOPIC_SAFE}
+
+
 def main():
     utf8()
     ap = argparse.ArgumentParser()
@@ -287,6 +304,8 @@ def main():
     ap.add_argument("--captions")
     ap.add_argument("--emphasis", default="")
     ap.add_argument("--out")
+    ap.add_argument("--image", help="clip_format: topic - picture of the subject, shown above the title band")
+    ap.add_argument("--image-focus", default="50% 30%", help="which part of the picture to keep: \"x%% y%%\"")
     a = ap.parse_args()
     start, end = parse_time(a.start), parse_time(a.end)
     words = load_json(Path(a.run) / "words.json")["words"]
@@ -298,6 +317,12 @@ def main():
         sys.exit("--shots, --settings and --out are required (except with --list-words)")
     s = load_json(a.settings, {})
     shots = load_json(a.shots)
+
+    topic = shots.get("format") == "topic"
+    if topic != (s.get("clip_format") == "topic"):
+        sys.exit("clip_format changed since the shots were analysed: run analyze_shots.py again")
+    if topic and not (a.title.strip() and a.image and Path(a.image).expanduser().is_file()):
+        sys.exit("clip_format: topic needs --title and --image (an existing picture file)")
 
     src_path = Path(shots["source"]["path"]).resolve()
     try:
@@ -340,8 +365,8 @@ def main():
     toks, markers, bleeps = caption_words(words, start, end, a.captions, s, a.emphasis)
     pages = paginate(toks, markers, s, start)
     out_w, out_h = shots["out"]["w"], shots["out"]["h"]
-    if s.get("caption_position", "auto") == "auto":
-        place_captions(pages, segs, s, out_w, out_h, fps)
+    if topic or s.get("caption_position", "auto") == "auto":
+        place_captions(pages, segs, s, out_w, out_h, fps, topic)
     for x in segs:
         x.pop("faces", None)
     m = re.search(r"\d+", a.id)
@@ -353,6 +378,9 @@ def main():
         "segments": segs, "pages": pages, "bleeps": bleeps, "style": style_of(s),
         "meta": {"start": start, "end": end},
     }
+    if topic:
+        clip["topic"] = topic_of(s, a.image, a.image_focus, out_w, out_h)
+        clip["style"].update(captionPosition="auto", fontSize=min(clip["style"]["fontSize"], TOPIC_FONT))
     save_json(a.out, clip)
     print(f"{a.id}: {dur / fps:.1f}s, {out_w}x{out_h}@{fps}, {len(segs)} shots, {len(pages)} caption groups"
           + (f", {len(bleeps)} bleeps" if bleeps else ""))
