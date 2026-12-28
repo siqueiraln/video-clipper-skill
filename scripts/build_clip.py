@@ -459,6 +459,10 @@ def main():
         bleeps = [[round((w["t"] - start) * 1000), round((w["e"] - start) * 1000)] for w in cut.words(
             [{"t": start + x / 1000, "e": start + y / 1000} for x, y in bleeps], start)]
     pages = paginate(toks, markers, s, start)
+    for j in [round(p["at"] * 1000 / fps) for p in cut.pieces[1:]] if cut else []:
+        for p in pages:  # a caption doesn't linger over what comes after a joint
+            if p["words"][-1]["endMs"] <= j < p["endMs"]:
+                p["endMs"] = j
     out_w, out_h = shots["out"]["w"], shots["out"]["h"]
     touching, zoom, full = [], [], []
     if topic:
