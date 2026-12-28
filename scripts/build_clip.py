@@ -4,7 +4,7 @@ Usage:
   python build_clip.py --run RUN_DIR --shots shots_1.json --start 1100.25 --end 1158.9 --id 1 \
       --title "Clip title" --settings run_settings.json --out clip_1.json \
       [--captions captions_1.tokens.txt | captions_1.phrases.txt] [--emphasis "word,another"] \
-      [--image subject.jpg [--image-focus "50% 30%"]]        (clip_format: topic)
+      [--image subject.jpg [--image-focus "50% 30%"] [--image-full 50.6-51.7]]   (clip_format: topic)
   python build_clip.py --run RUN_DIR --start 1100.25 --end 1158.9 --list-words
       prints the exact words a tokens file must match, one per line (time, word)
 
@@ -286,9 +286,9 @@ def style_of(s):
     }
 
 
-def topic_of(s, image, focus, out_w, out_h):
+def topic_of(s, image, focus, full, out_w, out_h):
     picture, band, _ = topic_boxes(out_w, out_h)
-    return {"image": asset(image), "imageFocus": focus, "imageBox": picture, "bandBox": band,
+    return {"image": asset(image), "imageFocus": focus, "imageFull": full, "imageBox": picture, "bandBox": band,
             "bandBg": s.get("band_bg") or "#D0021B", "bandText": s.get("band_text") or "#FFFFFF", "safe": TOPIC_SAFE}
 
 
@@ -309,6 +309,8 @@ def main():
     ap.add_argument("--out")
     ap.add_argument("--image", help="clip_format: topic - picture of the subject, shown above the title band")
     ap.add_argument("--image-focus", default="50% 30%", help="which part of the picture to keep: \"x%% y%%\"")
+    ap.add_argument("--image-full", action="append", default=[], metavar="START-END",
+                    help="the picture fills the screen behind the band for this stretch (times of the original video)")
     a = ap.parse_args()
     start, end = parse_time(a.start), parse_time(a.end)
     transcript = load_json(Path(a.run) / "words.json")
@@ -383,7 +385,9 @@ def main():
         "meta": {"start": start, "end": end},
     }
     if topic:
-        clip["topic"] = topic_of(s, a.image, a.image_focus, out_w, out_h)
+        clip["topic"] = topic_of(s, a.image, a.image_focus, [
+            [round((parse_time(t) - start) * fps) for t in re.split(r"\s*-\s*(?=\d)", span.strip(), maxsplit=1)]
+            for span in a.image_full], out_w, out_h)
         clip["style"].update(captionPosition="auto", fontSize=min(clip["style"]["fontSize"], TOPIC_FONT))
     save_json(a.out, clip)
     print(f"{a.id}: {dur / fps:.1f}s, {out_w}x{out_h}@{fps}, {len(segs)} shots, {len(pages)} caption groups"

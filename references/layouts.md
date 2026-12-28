@@ -45,6 +45,8 @@ speaker (the rest). The analyzer lays out only the speaker's part:
 - a shot with no face found is a centre crop, never the whole picture over a blur
 
 Panels' `box` still uses the full frame: the speaker's part is `[0, 780, 1080, 1140]`.
+`--image-full 50.6-51.7` (build_clip.py) lets the picture fill the screen behind the band for that stretch: use it when
+the camera is on the wrong person, most of all in the opening second. End it exactly on a camera cut.
 `--image-focus "50% 30%"` picks what stays visible when the picture is cropped to 1080x560: x then y, 0% = left/top.
 
 ## Reading the printed summary

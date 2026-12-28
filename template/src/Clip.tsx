@@ -60,6 +60,7 @@ export type ClipStyle = {
 export type Topic = {
   image: string;
   imageFocus: string;
+  imageFull?: [number, number][]; // frames where the picture fills the screen behind the band
   imageBox: Rect;
   bandBox: Rect;
   bandBg: string;
@@ -318,7 +319,8 @@ const TopicView: React.FC<{ data: ClipData; topic: Topic; scale: number; fontRea
   fontReady,
 }) => {
   const frame = useCurrentFrame();
-  const [ix, iy, iw, ih] = topic.imageBox;
+  const full = (topic.imageFull ?? []).some(([a, b]) => frame >= a && frame < b);
+  const [ix, iy, iw, ih] = full ? [0, 0, data.width, data.height] : topic.imageBox;
   const [bx, by, bw, bh] = topic.bandBox;
   const family = `'${data.style.font}', 'Montserrat', 'Segoe UI Black', 'Arial Black', 'Helvetica Neue', Arial, sans-serif`;
   const { size, lines } = useMemo(
