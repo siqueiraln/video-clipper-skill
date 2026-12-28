@@ -350,7 +350,7 @@ def main():
     ap.add_argument("--out")
     ap.add_argument("--image", help="clip_format: topic - picture of the subject, shown above the title band")
     ap.add_argument("--image-focus", default="50% 30%", help="which part of the picture to keep: \"x%% y%%\"")
-    ap.add_argument("--edit", help="clip_format: topic - JSON file with the parts to play, pauses to cut and pictures "
+    ap.add_argument("--edit", help="clip_format: topic - JSON file with the parts to play, pauses, pictures and zooms "
                                    "(references/editing.md)")
     ap.add_argument("--image-full", action="append", default=[], metavar="START-END",
                     help="the picture fills the screen behind the band for this stretch (times of the original video)")
@@ -458,8 +458,19 @@ def main():
             [{"t": start + x / 1000, "e": start + y / 1000} for x, y in bleeps], start)]
     pages = paginate(toks, markers, s, start)
     out_w, out_h = shots["out"]["w"], shots["out"]["h"]
-    touching = []
+    touching, zoom, full = [], [], []
     if topic:
+        frames_of = lambda span: cut.spans(*edit.span(span)) if cut else [
+            [frame_at(parse_time(t)) for t in re.split(r"\s*-\s*(?=\d)", span.strip(), maxsplit=1)]]
+        full = [f for span in a.image_full for f in frames_of(span)]
+        pictures = edit.images(plan, cut, asset, asset(a.image), a.image_focus) if cut else []
+        if cut:
+            y, half = topic_caption(out_w, out_h, float(s.get("font_size", 108) or 108))
+            zoom = edit.zooms(plan, cut, segs, topic_boxes(out_w, out_h)[2], y - half, start)
+            edit.zoomed(segs, zoom, fps, start)
+            hidden = full + [[p["from"], p["to"]] for p in pictures if p["full"]]
+            for x in segs:  # no face to cover while a picture fills the screen
+                x["faces"] = [f for f in x["faces"] if not any(f0 <= (f[3] - start) * fps < f1 for f0, f1 in hidden)]
         touching = place_topic_captions(pages, segs, s, out_w, out_h, fps, start)
     elif s.get("caption_position", "auto") == "auto":
         place_captions(pages, segs, s, out_w, out_h, fps)
@@ -475,12 +486,9 @@ def main():
         "meta": {"start": start, "end": end},
     }
     if topic:
-        frames_of = lambda span: cut.spans(*edit.span(span)) if cut else [
-            [frame_at(parse_time(t)) for t in re.split(r"\s*-\s*(?=\d)", span.strip(), maxsplit=1)]]
-        clip["topic"] = topic_of(s, a.image, a.image_focus, [
-            f for span in a.image_full for f in frames_of(span)], out_w, out_h)
+        clip["topic"] = topic_of(s, a.image, a.image_focus, full, out_w, out_h)
         if cut:
-            clip["topic"]["images"] = edit.images(plan, cut, asset, clip["topic"]["image"], a.image_focus)
+            clip["topic"].update(images=pictures, zooms=zoom)
         clip["warnings"] = touching
         if cut:
             clip["parts"] = [[p["first"], p["n"]] for p in cut.pieces]  # source frame, length in frames

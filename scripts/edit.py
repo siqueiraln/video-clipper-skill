@@ -8,17 +8,24 @@ module works out where it lands in the finished clip.
   "images": [{"file": "a.jpg", "start": 60.1, "end": 62.4, "where": "top" | "full", "focus": "50% 30%",
               "move": "in" | "out" | "left" | "right" | "none", "change": "cut" | "fast"}]
             top = above the title band; full = fills the screen behind the band. No "file" = the clip's --image
+  "zooms":  [{"start": 70.2, "end": 71.4, "scale": 1.2}]   quick zoom on the speaker's face, held, then back. It is made
+            smaller when the head wouldn't fit between the band and the captions
+A relative "file" is looked for next to the edit file.
 """
 import math
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 import numpy as np
 
 from common import need, parse_time
 
-KEYS = {"parts", "pauses", "images"}
+KEYS = {"parts", "pauses", "images", "zooms"}
+ZOOM_KEYS = {"start": None, "end": None, "scale": None}
+ZOOM_IN, ZOOM_OUT = 4, 7  # frames at 30 fps
+HAIR, CHIN = 0.80, 0.50  # from the face's centre, in face sizes (see analyze_shots.py)
 IMAGE_KEYS = {"file": None, "start": None, "end": None, "where": ("top", "full"), "focus": None,
               "move": ("in", "out", "left", "right", "none"), "change": ("cut", "fast")}
 RATE = 16000
@@ -160,11 +167,73 @@ def images(data, cut, asset, base, base_focus):
     return out
 
 
+def zooms(data, cut, segs, box, caption_top, start):
+    """The zooms on the clip's frames, one entry per shot they cross: {from, to, scale, x, y: the point that stays
+    still, in: frames to get there, out: frames to go back}."""
+    out, fps = [], cut.fps
+    fast, back = (max(1, round(k * fps / 30)) for k in (ZOOM_IN, ZOOM_OUT))
+    top, height = box[1], box[3]
+    line = caption_top - top
+    for z in data.get("zooms") or []:
+        check(z, ZOOM_KEYS, "zooms")
+        a, b = span([z.get("start", 0), z.get("end", 0)])
+        want = float(z.get("scale", 1.2))
+        found = cut.spans(a, b)
+        if not found:
+            print(f"warning: the zoom at {a:.2f}-{b:.2f} falls in a part that doesn't play", file=sys.stderr)
+        for f0, f1 in found:
+            for g in segs:
+                x0, x1 = max(f0, g["from"]), min(f1, g["to"])
+                faces = [f for f in g["faces"] if len(f) > 3 and x0 <= (f[3] - start) * fps < x1]
+                if x1 <= x0 or not faces:
+                    continue
+                q = np.array([f[:3] for f in faces], dtype=float)
+                hair = max(float(np.percentile(q[:, 1] - q[:, 2] * HAIR, 10)) - top, 0)
+                chin = float(np.percentile(q[:, 1] + q[:, 2] * CHIN, 90)) - top
+                fits = line / max(chin - hair, 1)
+                scale = min(want, fits)
+                if scale < 1.04:
+                    print(f"warning: no room to zoom at {a:.2f}: the head already fills the space between the band and "
+                          "the captions", file=sys.stderr)
+                    continue
+                if scale < want - 0.01:
+                    print(f"note: zoom at {a:.2f} made {scale:.2f}x instead of {want:.2f}x, so the head fits")
+                # the point that stays still, chosen so the hair stays in and the chin above the captions
+                lo, hi = (scale * chin - line) / (scale - 1), scale * hair / (scale - 1)
+                y = min(max((hair + chin) / 2, lo), hi)
+                out.append({"from": x0, "to": x1, "scale": round(scale, 3), "x": round(float(np.median(q[:, 0]))),
+                            "y": round(top + min(max(y, 0), height)),
+                            "in": fast if x0 == f0 else 0, "out": back if x1 == f1 else 0})
+    return out
+
+
+def zoom_at(zs, frame):
+    """(scale, x, y) at a clip frame; the same curve as in Clip.tsx."""
+    for z in zs:
+        if z["from"] <= frame < z["to"]:
+            p = min((frame - z["from"] + 1) / z["in"] if z["in"] else 1, (z["to"] - frame) / z["out"] if z["out"] else 1, 1)
+            return 1 + (z["scale"] - 1) * (1 - (1 - p) ** 3), z["x"], z["y"]
+    return 1.0, 0, 0
+
+
+def zoomed(segs, zs, fps, start):
+    """Move the faces to where the zooms put them, so the caption check sees the finished picture."""
+    for g in segs:
+        moved = []
+        for x, y, size, *t in g["faces"]:
+            k, cx, cy = zoom_at(zs, (t[0] - start) * fps) if t else (1.0, 0, 0)
+            moved.append([cx + (x - cx) * k, cy + (y - cy) * k, size * k, *t])
+        g["faces"] = moved
+
+
 def load(path, data, start, end, video, offset, fps):
     """(edit, timeline) from the parsed edit file."""
     for k in data:
         if k not in KEYS:
             sys.exit(f"{path}: unknown key '{k}' (known: {', '.join(sorted(KEYS))})")
+    for x in (data.get("images") or []) + (data.get("sounds") or []):
+        if x.get("file"):
+            x["file"] = str(Path(path).expanduser().resolve().parent / Path(x["file"]).expanduser())
     parts = [span(p) for p in data.get("parts") or [[start, end]]]
     for a, b in parts:
         if a < start - 0.01 or b > end + 0.01:

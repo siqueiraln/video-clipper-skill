@@ -68,10 +68,14 @@ type Picture = {
   change: "cut" | "fast";
 };
 
+// x, y: the point of the frame that stays still. in/out: frames to get there and back (0 = already there)
+type Zoom = { from: number; to: number; scale: number; x: number; y: number; in: number; out: number };
+
 export type Topic = {
   image: string;
   imageFocus: string;
   imageFull?: [number, number][]; // frames where the picture fills the screen behind the band
+  zooms?: Zoom[];
   images?: Picture[]; // more pictures along the clip, over the main one
   imageBox: Rect;
   bandBox: Rect;
@@ -185,18 +189,25 @@ const srcAt = (panel: Panel, frame: number): [number, number] => {
   return [interpolate(frame, fs, t.map((k) => k[1]), CLAMP), interpolate(frame, fs, t.map((k) => k[2]), CLAMP)];
 };
 
-const PanelView: React.FC<{ panel: Panel; data: ClipData; trim: number; push: boolean; length: number }> = ({
+const zoomAt = (z: Zoom, frame: number) => {
+  const p = Math.min(z.in ? (frame - z.from + 1) / z.in : 1, z.out ? (z.to - frame) / z.out : 1, 1);
+  return 1 + (z.scale - 1) * (1 - (1 - p) ** 3);
+};
+
+const PanelView: React.FC<{ panel: Panel; data: ClipData; trim: number; push: boolean; length: number; at: number }> = ({
   panel,
   data,
   trim,
   push,
   length,
+  at,
 }) => {
   const frame = useCurrentFrame();
   const [bx, by, bw, bh] = panel.box;
   const [, , sw, sh] = panel.src;
   const [sx, sy] = srcAt(panel, frame);
   const zoom = push ? interpolate(frame, [0, Math.max(length, 1)], [1, 1.05]) : 1;
+  const punch = data.topic?.zooms?.find((z) => frame + at >= z.from && frame + at < z.to);
   const video = (scale: number, offX: number, offY: number, extra?: React.CSSProperties) => (
     <Video
       src={staticFile(data.src)}
@@ -226,7 +237,11 @@ const PanelView: React.FC<{ panel: Panel; data: ClipData; trim: number; push: bo
     );
   } else {
     const scale = Math.max(bw / sw, bh / sh);
-    inner = video(scale, (bw - sw * scale) / 2, (bh - sh * scale) / 2);
+    // the zoom enlarges the video itself, not the finished panel, so it keeps the source's sharpness
+    const k = punch ? zoomAt(punch, frame + at) : 1;
+    const [px, py] = punch ? [punch.x - bx, punch.y - by] : [0, 0];
+    const [offX, offY] = [px + ((bw - sw * scale) / 2 - px) * k, py + ((bh - sh * scale) / 2 - py) * k];
+    inner = video(scale * k, offX, offY);
   }
   return (
     <div style={{ position: "absolute", left: bx, top: by, width: bw, height: bh, overflow: "hidden", background: "#000" }}>
@@ -615,6 +630,7 @@ export const Clip: React.FC<ClipProps> = ({ data }) => {
               trim={x.trim ?? data.startFrame + x.from}
               push={s.zoomOnStatic && !data.topic && x.panels.length === 1 && !p.track && p.mode !== "contain"}
               length={x.to - x.from}
+              at={x.from}
             />
           ))}
           <Seams panels={x.panels} px={s.seamPx * scale} color={s.seamColor} />
