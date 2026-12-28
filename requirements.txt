@@ -1,6 +1,6 @@
 # Required
 yt-dlp
-opencv-python-headless<5   # OpenCV 5 removed the Haar face detector the layout analysis uses
+opencv-python-headless>=4.8,<5   # the layout analysis uses its YuNet face detector (cv2.FaceDetectorYN)
 numpy
 
 # Optional: transcribe videos that have no subtitles

@@ -69,8 +69,8 @@ layout is steadier and still right. For facecam-over-gameplay in vertical shorts
 
 ## Known limits
 
-- Faces come from OpenCV's frontal detector: profiles, heavy shadows, masks and very small faces may be
-  missed. A missed face falls back to the tile centre. Check the sheets and fix by hand.
+- Faces come from OpenCV's YuNet detector: it finds profiles, but the back of a head, heavy shadows, masks and
+  very small faces may be missed. A missed face falls back to the tile centre. Check the sheets and fix by hand.
 - The divider detection expects dark lines or backgrounds between webcams. Layouts with bright or patterned
   dividers look like one picture: faces then drive the framing instead.
 - Tracking is smoothed over ~2 s, so very fast movement lags slightly behind.

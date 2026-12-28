@@ -26,7 +26,7 @@ import sys
 import cv2
 import numpy as np
 
-from common import load_json, output_size, save_json, utf8
+from common import FACE_MODEL, load_json, output_size, save_json, utf8
 
 utf8()
 ap = argparse.ArgumentParser()
@@ -60,9 +60,10 @@ W, H = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HE
 SC = 2 if W >= 1280 else 1  # analyse at half resolution for speed
 w2, h2 = W // SC, H // SC
 FILE_DUR = (cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0) / FPS
-cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
-if cascade.empty():
-    raise SystemExit("OpenCV has no Haar face detector (OpenCV 5 removed it). pip install 'opencv-python-headless<5'")
+if not FACE_MODEL.exists():
+    sys.exit(f"the face detection model is missing ({FACE_MODEL}). Run scripts/setup.py --install")
+DET = min(1.0, 960 / max(W, H))  # YuNet works best with faces up to ~300 px, so big pictures are scaled down
+detector = cv2.FaceDetectorYN.create(str(FACE_MODEL), "", (round(W * DET), round(H * DET)), 0.7, 0.3, 200)
 
 DARK, FULL = 50, 0.92  # dividers are black; meme backgrounds are dark grey (~45)
 
@@ -108,6 +109,19 @@ def signature(tiles):
     return tuple(round(v / 40) for t in tiles for v in t)
 
 
+def detect(frame):
+    """Every face in a frame, profiles included, in source pixels:
+    [(cx, cy, size, (mouth x, y), (eyes x, y))]. size = the taller side, hairline to chin."""
+    small = cv2.resize(frame, (round(W * DET), round(H * DET))) if DET < 1 else frame
+    found = detector.detect(small)[1]
+    out = []
+    for f in found if found is not None else []:
+        x, y, w, h, rex, rey, lex, ley, _, _, mrx, mry, mlx, mly = (float(v) / DET for v in f[:14])
+        out.append((x + w / 2, y + h / 2, max(w, h), ((mrx + mlx) / 2, (mry + mly) / 2),
+                    ((rex + lex) / 2, (rey + ley) / 2)))
+    return out
+
+
 # ---------------------------------------------------------------- pass 1: read frames
 def pos():
     return cap.get(cv2.CAP_PROP_POS_MSEC) / 1000.0
@@ -135,7 +149,7 @@ TARGET, END_T = A.start - A.offset, A.end - A.offset
 if TARGET < -0.05:
     sys.exit(f"start {A.start} is before this file begins (--offset {A.offset}): check START and --offset")
 frame, use_ts = first_frame(max(TARGET, 0.0))
-tiles_per, diffs, grays, times = [], [], {}, []
+tiles_per, diffs, grays, found_faces, times = [], [], {}, {}, []
 prev = None
 while frame is not None:
     t = pos() if use_ts else max(TARGET, 0.0) + len(times) / FPS
@@ -152,6 +166,7 @@ while frame is not None:
     prev = small
     if i % 3 == 0:
         grays[i] = g
+        found_faces[i] = detect(frame)
     ok, frame = cap.read()
     if not ok:
         frame = None
@@ -207,22 +222,19 @@ if not shots:
     shots = [[0, nframes]]
 
 
-def faces_in(g, region, min_frac=0.06):
-    x0, y0, x1, y1 = (int(v) // SC for v in region)
-    sub = g[y0:y1, x0:x1]
-    if sub.size == 0:
-        return []
-    m = max(12, int(min(sub.shape) * min_frac))
-    found = cascade.detectMultiScale(sub, 1.1, 6, minSize=(m, m))
-    return [((x0 + fx + fw / 2) * SC, (y0 + fy + fh / 2) * SC, fw * SC) for fx, fy, fw, fh in found]
+def faces_in(i, region, min_frac=0.06):
+    """The faces of sampled frame i whose centre is inside region, leaving out the tiny ones."""
+    x0, y0, x1, y1 = region
+    m = max(12 * SC, min(x1 - x0, y1 - y0) * min_frac)
+    return [f for f in found_faces[i] if f[2] >= m and x0 <= f[0] < x1 and y0 <= f[1] < y1]
 
 
 def clusters_in(region, idx):
-    """Group face detections across frames into people: [{cx, cy, size, seen, pts: [(frame, cx, cy)]}]."""
+    """Group face detections across frames into people: [{cx, cy, size, seen, pts: [(frame, cx, cy, mouth, eyes)]}]."""
     cl = []
     for i in idx:
         taken = set()  # two faces in the same frame are two people, however close
-        for cx, cy, s in faces_in(grays[i], region):
+        for cx, cy, s, mouth, eyes in faces_in(i, region):
             best, best_d = None, None
             for k, c in enumerate(cl):
                 # compare with where the person was last seen, so someone walking across a stage stays one person
@@ -241,7 +253,7 @@ def clusters_in(region, idx):
             best["cy"] = (best["cy"] * n + cy) / (n + 1)
             best["size"] = (best["size"] * n + s) / (n + 1)
             best["seen"] = n + 1
-            best["pts"].append((i, cx, cy))
+            best["pts"].append((i, cx, cy, mouth, eyes))
     need = max(2, int(len(idx) * 0.25))
     cl = sorted([c for c in cl if c["seen"] >= need], key=lambda c: -c["size"])
     # faces much smaller than the main one are posters, photos or a TV in the background, not another person
@@ -254,18 +266,18 @@ def mouth_values(person):
     s = person["size"]
     vals = []
 
-    def patch(g, cx, y_from, y_to):
-        x0, x1 = int((cx - s * 0.3) / SC), int((cx + s * 0.3) / SC)
-        y0, y1 = int(y_from / SC), int(y_to / SC)
+    def patch(g, at, half_h):
+        x0, x1 = int((at[0] - s * 0.3) / SC), int((at[0] + s * 0.3) / SC)
+        y0, y1 = int((at[1] - half_h) / SC), int((at[1] + half_h) / SC)
         x0, y0 = max(x0, 0), max(y0, 0)
         return g[y0:y1, x0:x1].astype(np.int16)
 
-    for f, cx, cy in person.get("pts", []):
+    for f, _, _, mouth, eyes in person.get("pts", []):
         g, gp = grays.get(f), grays.get(f - 3)
         if g is None or gp is None:
             continue
-        m, mp = patch(g, cx, cy + s * 0.12, cy + s * 0.45), patch(gp, cx, cy + s * 0.12, cy + s * 0.45)
-        e, ep = patch(g, cx, cy - s * 0.3, cy - s * 0.05), patch(gp, cx, cy - s * 0.3, cy - s * 0.05)
+        m, mp = patch(g, mouth, s * 0.165), patch(gp, mouth, s * 0.165)
+        e, ep = patch(g, eyes, s * 0.125), patch(gp, eyes, s * 0.125)
         if m.size and m.shape == mp.shape and e.size and e.shape == ep.shape:
             vals.append((f, float(np.abs(m - mp).mean()) - 0.5 * float(np.abs(e - ep).mean())))
     return vals
@@ -323,7 +335,7 @@ def faces_out(panel, idx, a):
             sy = float(np.interp(t, ks, [k[2] for k in track]))
         else:
             sx, sy = panel["src"][0], panel["src"][1]
-        for cx, cy, size in faces_in(grays[i], (sx, sy, sx + sw, sy + sh), 0.04):
+        for cx, cy, size, _, _ in faces_in(i, (sx, sy, sx + sw, sy + sh), 0.04):
             x, y = bx + ox + (cx - sx) * sc, by + oy + (cy - sy) * sc
             k = (round(x / 40), round(y / 40))
             if bx <= x <= bx + bw and by <= y <= by + bh and k not in seen:

@@ -12,6 +12,7 @@ HOME = Path(os.environ.get("VIDEO_CLIPPER_HOME", Path.home() / ".video-clipper")
 WORKSPACE = HOME / "workspace"          # Remotion project (made by setup.py)
 PUBLIC = WORKSPACE / "public"           # everything a clip plays must live under here
 RUNS = HOME / "runs"                    # per-video working files (transcripts, shots, clip data)
+FACE_MODEL = HOME / "models" / "face_detection_yunet_2023mar.onnx"  # YuNet, downloaded by setup.py
 
 
 def utf8():

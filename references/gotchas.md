@@ -3,7 +3,7 @@
 | Symptom | Cause | Fix |
 |---|---|---|
 | `ModuleNotFoundError: cv2` although it's installed | ran `python -I`, which hides user site-packages | run scripts with plain `python` |
-| `cv2 has no attribute CascadeClassifier` | OpenCV 5 removed the Haar face detector | `pip install "opencv-python-headless<5"` (setup.py does this) |
+| `the face detection model is missing` | the YuNet model file isn't in `<working folder>/models/` | `setup.py --install` downloads it and checks it |
 | `UnicodeEncodeError: 'charmap' codec` when printing Hindi | Windows console defaults to cp1252 | scripts call `utf8()`; for one-off `python -c`, add `sys.stdout.reconfigure(encoding='utf-8')` |
 | `HTTP Error 429` fetching subtitles | YouTube rate-limits caption downloads, worse when fetching several languages | fetch only the original track; fetch.py retries with backoff |
 | ffmpeg `drawtext` crashes with "Fontconfig error" on Windows | no fontconfig config | don't burn text with ffmpeg; Remotion draws all text |
