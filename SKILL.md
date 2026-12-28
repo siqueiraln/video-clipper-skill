@@ -105,13 +105,14 @@ when the video mixes formats. `references/picking-moments.md` has per-genre guid
 Read `references/picking-moments.md` before the first pick. In short:
 - Respect `min_length_s` / `max_length_s`, `clip_count`, `clip_focus`, `avoid_explicit`.
 - `hook_first`: start on the line or action that makes someone stop scrolling, not on the run-up to it.
+- Read what comes before and after, so the cut keeps the meaning (section "Keep the meaning").
 - `self_contained`: a stranger must get it without the full video. Include the setup a punchline needs.
 - End after the payoff plus the reaction to it (the laugh, the "no way"), before the next topic starts.
 - Snap both ends to word timings from `RUN/words.json`: never start or end mid-word.
 - Clips that are mostly something the creator is reacting to (a meme, someone else's video, a match broadcast)
   carry extra copyright risk: prefer moments where the creator's own talk is the value.
 
-Present a ranked list: `# | start-end | length | working title | opening line | why it works`.
+Present a ranked list: `# | start-end | length | title | spoken line that backs it | opening line | why it works`.
 With `picking: ask`, show the list (and the profile) and wait. With `picking: auto`, take the top ones.
 
 ## 5. Frame each clip
@@ -146,7 +147,8 @@ For a tokens file, get the exact words it must match (one line each) from the sa
 python SKILL/scripts/build_clip.py --run RUN --start S --end E --list-words
 ```
 
-Write a short title for the on-screen title card, in the caption language. Then:
+Write the on-screen title in the caption language: who + what happened, backed by a spoken line (the rule is in
+`references/picking-moments.md`, "The title"). Then:
 ```bash
 python SKILL/scripts/build_clip.py --run RUN --shots RUN/shots_1.json --start S --end E --id 1 \
   --title "On-screen title" --settings RUN/settings.json --out RUN/clip_1.json [--captions RUN/captions_1.tokens.txt]

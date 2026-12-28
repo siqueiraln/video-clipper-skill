@@ -60,7 +60,7 @@ Aim for what makes a viewer tap and stay. Nobody can guarantee virality: never p
 
 Use what fits this clip. Never copy titles or hashtags that don't describe it.
 
-**Title** (`title_style`):
+**Title** (`title_style`): the rule in `picking-moments.md` ("The title") comes first; the style only shapes the wording.
 - `hook`: create curiosity without lying ("He saw the same ghost in two places at once").
 - `punchline`: lead with the funniest or most shocking line, made understandable out of context.
 - `question`: one the clip answers ("Can you date someone 20 years older?").
