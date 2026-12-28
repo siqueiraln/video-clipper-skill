@@ -92,7 +92,8 @@ class Timeline:
     def __init__(self, parts, offset, fps):
         self.fps, self.offset, self.pieces, at = fps, offset, [], 0
         for a, b in parts:
-            first, n = round((a - offset) * fps), round((b - a) * fps)
+            first = round((a - offset) * fps)
+            n = round((b - offset) * fps) - first  # both ends rounded alike: parts that touch stay touching
             if n > 0:
                 self.pieces.append({"a": offset + first / fps, "b": offset + (first + n) / fps, "first": first,
                                     "at": at, "n": n})
