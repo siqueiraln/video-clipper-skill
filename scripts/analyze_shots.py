@@ -418,7 +418,7 @@ def content_panel(region, aspect):
     return {"src": fit_rect(region, ((x0 + x1) / 2, (y0 + y1) / 2), aspect, 0.5), "mode": "cover"}
 
 
-HAIR, HAIR_MIN, CHIN = 0.82, 0.70, 0.50  # from the face's centre, in face sizes: top of the hair or cap, and the chin
+HAIR, HAIR_MIN, CHIN = 0.82, 0.76, 0.50  # from the face's centre, in face sizes: top of the hair or cap, and the chin
 
 
 def topic_panel(region, person, box, a):
