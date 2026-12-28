@@ -116,6 +116,7 @@ People posting by hand usually cross-post the same vertical clip. Write each app
 **On every platform**
 - Hashtags must describe the clip. Stuffing popular unrelated tags gets the post shown to the wrong people,
   and can break the platform's spam rules.
+- A subject picture by someone else: its author, license and "cropped", in the caption of every app.
 - The credit line goes in the YouTube description. On Instagram and TikTok, credit the original creator with
   a short "via @creator" when their handle is known.
 
