@@ -15,7 +15,7 @@ module works out where it lands in the finished clip.
             smaller when the head wouldn't fit between the band and the captions. "grow": true = it grows until the end and
             snaps back; "warm": 0 to 1 = the colours get warmer with it
   "sounds": [{"file": "whoosh.mp3", "at": 70.2, "under_db": 14, "length": 1.5}]   sound effects; under_db = how far their
-            loudest moment stays below the voice's
+            loudest moment stays below the voice's (at least 3)
   "cover": 60.4   the moment of the cover picture: no captions, with the title even when the clip has none
   "highlight": ["words of the title", ...]   shown in the band_highlight colour
 A relative "file" is looked for next to the edit file.

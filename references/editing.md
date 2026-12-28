@@ -55,7 +55,7 @@ it lands. Nothing is required; leave out what you don't use. A relative `file` i
   `"grow": true` makes it grow until `end` and snap back, and `"warm": 0.6` warms the colours with it: a good way to
   mark one laugh, once per clip. The setting `slow_push` moves every other shot slowly closer by itself.
 - **sounds**: `under_db` is how far the loudest moment of the effect stays below the loudest moment of the voice (14
-  when left out). A few discreet ones; one on every cut tires. Same license rule.
+  when left out; less than 3 counts as 3, so an effect never covers the voice). A few discreet ones; one on every cut tires. Same license rule.
 - **cover**: the moment of the cover picture, a face with an expression. It comes out with the title and no captions,
   also when `title: off` keeps the title out of the clip.
 - **highlight**: words of the title in `band_highlight`. One or two short phrases, the ones that hold the surprise.
