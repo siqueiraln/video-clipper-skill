@@ -80,6 +80,7 @@ export type Topic = {
   imageBox: Rect;
   bandBox: Rect;
   speakerBox?: Rect; // its lower edge fades to black
+  bottom?: "blur"; // under the speaker: the shot goes on, blurred and dark, instead of black
   bandBg: string;
   bandText: string;
   bandHighlight?: string;
@@ -227,6 +228,7 @@ const PanelView: React.FC<{ panel: Panel; data: ClipData; trim: number; push: bo
     />
   );
   let inner: React.ReactNode;
+  let below: React.ReactNode = null;
   if (panel.mode === "contain") {
     const fit = Math.min(bw / sw, bh / sh);
     const cover = Math.max(bw / sw, bh / sh) * 1.15;
@@ -244,11 +246,43 @@ const PanelView: React.FC<{ panel: Panel; data: ClipData; trim: number; push: bo
     const [px, py] = punch ? [punch.x - bx, punch.y - by] : [0, 0];
     const [offX, offY] = [px + ((bw - sw * scale) / 2 - px) * k, py + ((bh - sh * scale) / 2 - py) * k];
     inner = video(scale * k, offX, offY);
+    if (data.topic?.bottom === "blur" && by + bh < data.height) {
+      // under the panel, its own mirror image: the picture goes on without an edge
+      const rows = (bh - offY) / (scale * k) + sy; // source row on the panel's lower edge
+      const soft = 0.045 * data.width;
+      const mask = `linear-gradient(to bottom, transparent, #000 ${soft}px)`;
+      below = (
+        <div
+          style={{
+            position: "absolute",
+            left: bx,
+            top: by + bh - soft,
+            width: bw,
+            height: data.height - by - bh + soft,
+            overflow: "hidden",
+            maskImage: mask,
+            WebkitMaskImage: mask,
+          }}
+        >
+          {video(scale * k, offX, 0, {
+            top: soft - (data.sourceH - rows) * scale * k,
+            transform: "scaleY(-1)",
+            filter: `blur(${0.016 * data.width}px)`,
+          })}
+          <div
+            style={{ position: "absolute", inset: 0, background: "linear-gradient(to bottom, rgba(0,0,0,0.1), rgba(0,0,0,0.75))" }}
+          />
+        </div>
+      );
+    }
   }
   return (
-    <div style={{ position: "absolute", left: bx, top: by, width: bw, height: bh, overflow: "hidden", background: "#000" }}>
-      <div style={{ position: "absolute", inset: 0, transform: `scale(${zoom})`, transformOrigin: "50% 38%" }}>{inner}</div>
-    </div>
+    <>
+      <div style={{ position: "absolute", left: bx, top: by, width: bw, height: bh, overflow: "hidden", background: "#000" }}>
+        <div style={{ position: "absolute", inset: 0, transform: `scale(${zoom})`, transformOrigin: "50% 38%" }}>{inner}</div>
+      </div>
+      {below}
+    </>
   );
 };
 
@@ -387,7 +421,7 @@ const TopicView: React.FC<{ data: ClipData; topic: Topic; scale: number; fontRea
   const zoom = data.style.zoomOnStatic ? interpolate(frame, [0, data.durationInFrames], [1, 1.06], CLAMP) : 1;
   return (
     <>
-      {speakerEnd < data.height ? (
+      {speakerEnd < data.height && topic.bottom !== "blur" ? (
         <div
           style={{
             position: "absolute",

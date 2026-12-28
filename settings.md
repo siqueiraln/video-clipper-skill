@@ -66,6 +66,8 @@ clip_format: standard         # standard = the video fills the frame, laid out b
 band_bg: "#D0021B"            # colour of the title band (clip_format: topic)
 band_text: "#FFFFFF"          # colour of the title in the band
 band_highlight: "#FFD60A"     # colour of the title words marked in the edit file (references/editing.md)
+speaker_bottom: black         # clip_format: topic, the strip under the speaker (the app's description covers it):
+                              # black | blur = the shot goes on, blurred and darkened
 resolution: 1080              # short side in pixels: 720 | 1080 | 1440
 fps: 30                       # 30 = at most 30: renders ~2x faster than 60; a 24/25 fps source keeps its own
                               #      rate (converting 24 -> 30 would make motion stutter)

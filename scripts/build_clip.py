@@ -330,6 +330,7 @@ def topic_of(s, image, focus, full, out_w, out_h):
     picture, band, speaker = topic_boxes(out_w, out_h)
     return {"image": asset(image), "imageFocus": focus, "imageFull": full, "imageBox": picture, "bandBox": band,
             "speakerBox": speaker,
+            **({"bottom": "blur"} if s.get("speaker_bottom") == "blur" else {}),
             "bandBg": s.get("band_bg") or "#D0021B", "bandText": s.get("band_text") or "#FFFFFF", "safe": TOPIC_SAFE}
 
 
