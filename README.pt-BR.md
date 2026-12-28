@@ -19,6 +19,9 @@ source ~/.video-clipper/venv/bin/activate
 python scripts/setup.py --install --with-whisper
 ```
 
+No Ubuntu/Debian, se o `python3 -m venv` reclamar de `ensurepip`: `sudo apt install python3-venv`. Sem sudo, use o
+[uv](https://docs.astral.sh/uv/) no lugar dessa linha: `uv venv --seed ~/.video-clipper/venv`.
+
 O `setup.py` baixa o que falta, inclusive o detector de rosto, e mostra `[ok]` em cada item obrigatório. Os três
 itens de YouTube podem ficar em `[--]`.
 
