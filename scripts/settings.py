@@ -89,6 +89,10 @@ def load(path=None, overrides=()):
     p = Path(path) if path else SKILL_DIR / "settings.md"
     data = parse(p.read_text(encoding="utf-8"))
     local = HOME / "settings.local.md"
+    if not path:
+        print(f"personal settings: {local}" if local.exists() else
+              f"no personal settings: {local} does not exist, using the defaults. If the user has one, "
+              "VIDEO_CLIPPER_HOME is not set in this shell", file=sys.stderr)
     if not path and local.exists():
         for k, v in parse(local.read_text(encoding="utf-8")).items():
             if k not in data:

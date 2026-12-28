@@ -21,6 +21,13 @@ Finished clips go to `<output_folder>/<folder>/`, one folder per source video, n
 `fetch.py info` prints that `folder` name. Call it `OUT`. Clips are named after their titles (`01 - <title>.mp4`).
 Technical files live in `OUT/_data/`, so the folder stays easy to browse.
 
+**Environment.** Before any command, and again in every new shell (each command you run may be one), activate the
+environment the skill was installed in: `source ~/.video-clipper/venv/bin/activate`
+(Windows: `~\.video-clipper\venv\Scripts\activate`). If the user keeps an environment file of their own that sets
+`VIDEO_CLIPPER_HOME` and `PATH`, `source` that instead. Without it Python doesn't find the packages, and `settings.py`
+doesn't find the user's settings: it prints which personal file it used. If it says there is none and the user has one,
+stop and fix the environment first.
+
 ## 0. First run on a machine
 
 ```bash
