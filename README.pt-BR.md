@@ -12,7 +12,7 @@ O envio automático **não é usado**: a skill entrega o arquivo e o texto do po
 Precisa de Python 3.10+, ffmpeg e Node.js 18+ no PATH. Uma vez só:
 
 ```bash
-git clone -b podcast-pt https://github.com/siqueiraln/video-clipper-skill.git ~/.claude/skills/video-clipper
+git clone https://github.com/siqueiraln/video-clipper-skill.git ~/.claude/skills/video-clipper
 cd ~/.claude/skills/video-clipper
 python3 -m venv ~/.video-clipper/venv
 source ~/.video-clipper/venv/bin/activate
