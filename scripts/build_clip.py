@@ -450,7 +450,7 @@ def main():
     if a.edit:
         if not topic:
             sys.exit("--edit works with clip_format: topic")
-        plan, cut = edit.load(a.edit, load_json(a.edit), start, end, src_path, offset, fps)
+        plan, cut = edit.load(a.edit, edit.read(a.edit), start, end, src_path, offset, fps)
         dur = cut.frames
 
     def segment(x, f0, f1, shift=0):

@@ -20,6 +20,7 @@ module works out where it lands in the finished clip.
   "highlight": ["words of the title", ...]   shown in the band_highlight colour
 A relative "file" is looked for next to the edit file.
 """
+import json
 import math
 import re
 import subprocess
@@ -31,6 +32,7 @@ import numpy as np
 from common import need, parse_time
 
 KEYS = {"parts", "pauses", "images", "zooms", "sounds", "highlight", "cover"}
+PAUSE_KEYS = {"longer_than": None, "leave": None, "keep": None}
 SOUND_KEYS = {"file": None, "at": None, "under_db": None, "length": None}
 ZOOM_KEYS = {"start": None, "end": None, "scale": None, "grow": (True, False), "warm": None}
 PUSH_RATE = 0.025  # slow_push: at most this much per second
@@ -67,6 +69,8 @@ def shorten(parts, pauses, path, offset):
     """Cut the silences longer than `longer_than` down to `leave`. Silence is measured on the sound, 20 dB under the
     voice, not taken from the transcript, whose word times can be off by half a second. Laughter isn't silence."""
     longest, leave = float(pauses.get("longer_than", 0.5)), float(pauses.get("leave", 0.15))
+    if longest < leave:
+        sys.exit(f"edit file: in pauses, longer_than ({longest:g}) can't be smaller than leave ({leave:g}): a silence would get longer")
     keep = [span(k) for k in pauses.get("keep", [])]
     out = []
     for a, b in parts:
@@ -372,11 +376,30 @@ def pace(clip, joints):
     return f"{len(found)} picture changes, {rate:.0f} a minute; longest without one: {still[0]:.1f}s, from {still[1]:.1f}s"
 
 
+def read(path):
+    try:
+        return json.loads(Path(path).expanduser().read_text(encoding="utf-8"))
+    except OSError:
+        sys.exit(f"--edit: {path} not found, or it can't be read")
+    except ValueError as e:
+        sys.exit(f"--edit: {path} is not valid JSON: {e}")
+
+
 def load(path, data, start, end, video, offset, fps):
     """(edit, timeline) from the parsed edit file."""
+    if not isinstance(data, dict):
+        sys.exit(f"{path}: the edit file must be one {{...}} with any of: {', '.join(sorted(KEYS))}")
     for k in data:
         if k not in KEYS:
             sys.exit(f"{path}: unknown key '{k}' (known: {', '.join(sorted(KEYS))})")
+    for name in ("images", "zooms", "sounds"):
+        items = data.get(name) or []
+        if not isinstance(items, list) or not all(isinstance(x, dict) for x in items):
+            sys.exit(f"edit file: {name} must be a list of {{...}}, not {items}")
+    if data.get("pauses"):
+        if not isinstance(data["pauses"], dict):
+            sys.exit(f"edit file: pauses must be {{...}}, not {data['pauses']}")
+        check(data["pauses"], PAUSE_KEYS, "pauses")
     for x in (data.get("images") or []) + (data.get("sounds") or []):
         if x.get("file"):
             x["file"] = str(Path(path).expanduser().resolve().parent / Path(x["file"]).expanduser())
