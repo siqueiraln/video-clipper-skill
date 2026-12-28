@@ -72,7 +72,9 @@ type Picture = {
 };
 
 // x, y: the point of the frame that stays still; y follows the head ([clip frame, y]). in/out: frames to get there and back (0 = already there)
-type Zoom = { from: number; to: number; scale: number; x: number; y: [number, number][]; in: number; out: number };
+type Zoom = { from: number; to: number; scale: number; x: number; y: [number, number][]; in: number; out: number; grow?: boolean; warm?: number };
+// slow_push: closer to (x, y) little by little, from 1 to scale
+type Push = { from: number; to: number; scale: number; x: number; y: number };
 
 export type Topic = {
   layout?: "full"; // the speaker fills the screen, the pictures come up in imageBox, the title is gone after 3 seconds
@@ -80,6 +82,7 @@ export type Topic = {
   imageFocus: string;
   imageFull?: [number, number][]; // frames where the picture fills the screen behind the band
   zooms?: Zoom[];
+  push?: Push[];
   images?: Picture[]; // more pictures along the clip, over the main one
   imageBox: Rect;
   imageGrow?: number; // the whole picture, frame included, grows this much while it is up
@@ -198,10 +201,12 @@ const srcAt = (panel: Panel, frame: number): [number, number] => {
   return [interpolate(frame, fs, t.map((k) => k[1]), CLAMP), interpolate(frame, fs, t.map((k) => k[2]), CLAMP)];
 };
 
-const zoomAt = (z: Zoom, frame: number) => {
+// 0 = not yet zoomed in, 1 = all the way
+const zoomPart = (z: Zoom, frame: number) => {
   const p = Math.min(z.in ? (frame - z.from + 1) / z.in : 1, z.out ? (z.to - frame) / z.out : 1, 1);
-  return 1 + (z.scale - 1) * (1 - (1 - p) ** 3);
+  return z.grow ? p : 1 - (1 - p) ** 3;
 };
+const zoomAt = (z: Zoom, frame: number) => 1 + (z.scale - 1) * zoomPart(z, frame);
 
 const PanelView: React.FC<{ panel: Panel; data: ClipData; trim: number; push: boolean; length: number; at: number }> = ({
   panel,
@@ -248,15 +253,33 @@ const PanelView: React.FC<{ panel: Panel; data: ClipData; trim: number; push: bo
   } else {
     const scale = Math.max(bw / sw, bh / sh);
     // the zoom enlarges the video itself, not the finished panel, so it keeps the source's sharpness
-    const k = punch ? zoomAt(punch, frame + at) : 1;
+    let k = punch ? zoomAt(punch, frame + at) : 1;
     const py = !punch
       ? 0
       : (punch.y.length > 1
           ? interpolate(frame + at, punch.y.map((q) => q[0]), punch.y.map((q) => q[1]), CLAMP)
           : punch.y[0][1]) - by;
     const px = punch ? punch.x - bx : 0;
-    const [offX, offY] = [px + ((bw - sw * scale) / 2 - px) * k, py + ((bh - sh * scale) / 2 - py) * k];
-    inner = video(scale * k, offX, offY);
+    let [offX, offY] = [px + ((bw - sw * scale) / 2 - px) * k, py + ((bh - sh * scale) / 2 - py) * k];
+    const slow = data.topic?.push?.find((q) => frame + at >= q.from && frame + at < q.to);
+    if (slow) {
+      // a zoom starts from where the slow push got to
+      const e = punch ? zoomPart(punch, frame + at) : 0;
+      const j = 1 + ((slow.scale - 1) * (frame + at - slow.from)) / (slow.to - slow.from);
+      const full = punch ? punch.scale : 1;
+      const mix = (centre: number, still: number, own: number) =>
+        (own + (centre - own) * j) * (1 - e) + (still + (centre - still) * full) * e;
+      offX = mix((bw - sw * scale) / 2, px, slow.x - bx);
+      offY = mix((bh - sh * scale) / 2, py, slow.y - by);
+      k = j * (1 - e) + full * e;
+    }
+    const warm = punch?.warm ? punch.warm * Math.min(1, zoomPart(punch, frame + at) * 2) : 0;
+    inner = video(
+      scale * k,
+      offX,
+      offY,
+      warm ? { filter: `sepia(${0.35 * warm}) saturate(${1 + 0.5 * warm}) hue-rotate(${-8 * warm}deg)` } : undefined,
+    );
     if (data.topic?.bottom === "blur" && by + bh < data.height) {
       // under the panel, its own mirror image: the picture goes on without an edge
       const rows = (bh - offY) / (scale * k) + sy; // source row on the panel's lower edge

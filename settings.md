@@ -66,6 +66,8 @@ clip_format: standard         # standard = the video fills the frame, laid out b
 topic_layout: band            # clip_format: topic. band = as above | full = the speaker fills the screen the whole time,
                               # the title band shows for 3 seconds, and the pictures of the edit file (`--edit`) come up
                               # in one fixed full-width strip under the eyes, above the captions. No --image needed
+slow_push: 0                  # topic_layout: full with an edit file: the shot moves slowly closer to the face, up to this %,
+                              # and starts over at the next cut, picture or zoom (0 = off; 6 is discreet)
 picture_aspect: auto          # topic_layout: full, the shape of the pictures: auto = the wide strip | "1:1" | "4:5" | "3:2"...
                               # With a shape of your own the picture may cover the face; keep it short
 picture_width: 100            # with picture_aspect: % of the screen's width

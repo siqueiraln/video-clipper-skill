@@ -47,6 +47,8 @@ it lands. Nothing is required; leave out what you don't use. A relative `file` i
   each, only where they help to understand. The script warns when one would cover the eyes.
 - **zooms**: a quick push on the face, held until `end`. Use it on the few words that matter. The scale is a maximum:
   it is made smaller when the head wouldn't fit between the band and the captions, and the script says so.
+  `"grow": true` makes it grow until `end` and snap back, and `"warm": 0.6` warms the colours with it: a good way to
+  mark one laugh, once per clip. The setting `slow_push` moves every other shot slowly closer by itself.
 - **sounds**: `under_db` is how far the loudest moment of the effect stays below the loudest moment of the voice (14
   when left out). A few discreet ones; one on every cut tires. Same license rule.
 - **highlight**: words of the title in `band_highlight`. One or two short phrases, the ones that hold the surprise.

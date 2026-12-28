@@ -501,7 +501,7 @@ def main():
             if p["words"][-1]["endMs"] <= j + 1 < p["endMs"] + 1:
                 p["endMs"] = j
     out_w, out_h = shots["out"]["w"], shots["out"]["h"]
-    touching, zoom, full = [], [], []
+    touching, zoom, full, slow = [], [], [], []
     if topic:
         frames_of = lambda span: cut.spans(*edit.span(span)) if cut else [
             [frame_at(parse_time(t)) for t in re.split(r"\s*-\s*(?=\d)", span.strip(), maxsplit=1)]]
@@ -510,7 +510,9 @@ def main():
         if cut:
             y, half = topic_caption(out_w, out_h, float(s.get("font_size", 108) or 108), whole)
             zoom = edit.zooms(plan, cut, segs, topic_boxes(out_w, out_h, whole)[2], y - half, start)
-            edit.zoomed(segs, zoom, fps, start)
+            if whole and s.get("slow_push"):
+                slow = edit.pushes(float(s["slow_push"]), segs, zoom, pictures, fps, start, out_h)
+            edit.zoomed(segs, zoom, fps, start, slow)
             if whole and str(s.get("picture_aspect", "auto")) == "auto":
                 edit.eyes_covered(pictures, segs, topic_boxes(out_w, out_h, whole)[0][1], fps, start)
             hidden = full + [[p["from"], p["to"]] for p in pictures if p["full"]]
@@ -534,7 +536,7 @@ def main():
         clip["topic"] = topic_of(s, a.image, a.image_focus, full, out_w, out_h)
         if cut:
             clip["topic"].update(images=pictures, zooms=zoom, titleMarks=edit.highlighted(plan, a.title),
-                                 bandHighlight=s.get("band_highlight") or "#FFD60A")
+                                 bandHighlight=s.get("band_highlight") or "#FFD60A", **({"push": slow} if slow else {}))
         clip["warnings"] = touching
         if cut:
             clip["parts"] = [[p["first"], p["n"]] for p in cut.pieces]  # source frame, length in frames
@@ -546,6 +548,11 @@ def main():
     for w in touching:
         print(f"warning: {'clip ' if cut else ''}{(0 if cut else start) + w['atMs'] / 1000:.2f} \"{w['text']}\": {w['problem']}. Reframe that shot in the shots file",
               file=sys.stderr)
+    if whole:
+        def most(g):
+            near = [z["scale"] for z in zoom + slow if z["from"] < g["to"] and z["to"] > g["from"]]
+            return max(max(p["box"][2] / p["src"][2], p["box"][3] / p["src"][3]) for p in g["panels"]) * max([1, *near])
+        print(f"  the source is enlarged {max(most(g) for g in segs):.2f}x at most")
     if topic:
         print("  " + edit.pace(clip, [p["at"] for p in cut.pieces[1:]] if cut else []))
     if cut:

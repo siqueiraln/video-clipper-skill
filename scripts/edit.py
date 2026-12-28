@@ -9,7 +9,8 @@ module works out where it lands in the finished clip.
               "move": "in" | "out" | "left" | "right" | "none", "change": "cut" | "fast", "crop": 1.0}]
             top = above the title band; full = fills the screen behind the band. No "file" = the clip's --image
   "zooms":  [{"start": 70.2, "end": 71.4, "scale": 1.2}]   quick zoom on the speaker's face, held, then back. It is made
-            smaller when the head wouldn't fit between the band and the captions
+            smaller when the head wouldn't fit between the band and the captions. "grow": true = it grows until the end and
+            snaps back; "warm": 0 to 1 = the colours get warmer with it
   "sounds": [{"file": "whoosh.mp3", "at": 70.2, "under_db": 14, "length": 1.5}]   sound effects; under_db = how far their
             loudest moment stays below the voice's
   "highlight": ["words of the title", ...]   shown in the band_highlight colour
@@ -27,7 +28,8 @@ from common import need, parse_time
 
 KEYS = {"parts", "pauses", "images", "zooms", "sounds", "highlight"}
 SOUND_KEYS = {"file": None, "at": None, "under_db": None, "length": None}
-ZOOM_KEYS = {"start": None, "end": None, "scale": None}
+ZOOM_KEYS = {"start": None, "end": None, "scale": None, "grow": (True, False), "warm": None}
+PUSH_RATE = 0.025  # slow_push: at most this much per second
 ZOOM_IN, ZOOM_OUT = 4, 7  # frames at 30 fps
 EYES = 0.02  # where glasses end, from the face's centre, in face sizes
 HAIR, CHIN = 0.80, 0.50  # from the face's centre, in face sizes (see analyze_shots.py)
@@ -259,9 +261,31 @@ def zooms(data, cut, segs, box, caption_top, start):
                 for t, y in zip((q[:, 3] - start) * fps, ys):
                     if not keys or t - keys[-1][0] >= fps * 0.15:
                         keys.append([round(float(t), 1), round(float(y), 1)])
+                if z.get("grow"):
+                    moves = {"in": x1 - x0, "out": 0, "grow": True}
+                else:
+                    moves = {"in": fast if x0 == f0 else 0, "out": back if x1 == f1 else 0}
+                if z.get("warm"):
+                    moves["warm"] = min(max(float(z["warm"]), 0), 1)
                 out.append({"from": x0, "to": x1, "scale": round(scale, 3), "x": round(float(np.median(q[:, 0]))),
-                            "y": keys,
-                            "in": fast if x0 == f0 else 0, "out": back if x1 == f1 else 0})
+                            "y": keys, **moves})
+    return out
+
+
+def pushes(percent, segs, zs, pictures, fps, start, height):
+    """slow_push: [{from, to, scale, x, y}], one per stretch between cuts, pictures and zooms. It goes on under a zoom's
+    way in, so the zoom starts from where it got to."""
+    out, end = [], segs[-1]["to"]
+    held = [(z["from"] + (0 if z.get("grow") else z["in"]), z["to"] - z["out"]) for z in zs]
+    cuts = {0, end} | {g["from"] for g in segs} | {p["from"] for p in pictures} | {f for h in held for f in h}
+    edges = sorted(f for f in cuts if 0 <= f <= end)
+    for a, b in zip(edges, edges[1:]):
+        faces = [f for g in segs for f in g["faces"] if len(f) > 3 and a <= (f[3] - start) * fps < b]
+        amount = min(percent / 100, (b - a) / fps * PUSH_RATE)
+        if any(h0 <= a < h1 for h0, h1 in held) or not faces or amount < 0.004:
+            continue
+        x, y = (float(np.median([f[k] for f in faces])) for k in (0, 1))
+        out.append({"from": a, "to": b, "scale": round(1 + amount, 4), "x": round(x), "y": round(min(max(y, 0), height))})
     return out
 
 
@@ -276,22 +300,25 @@ def eyes_covered(pictures, segs, top, fps, start):
 
 
 def zoom_at(zs, frame):
-    """(scale, x, y) at a clip frame; the same curve as in Clip.tsx."""
+    """(how far in, scale, x, y) at a clip frame; the same curve as in Clip.tsx."""
     for z in zs:
         if z["from"] <= frame < z["to"]:
             p = min((frame - z["from"] + 1) / z["in"] if z["in"] else 1, (z["to"] - frame) / z["out"] if z["out"] else 1, 1)
-            return 1 + (z["scale"] - 1) * (1 - (1 - p) ** 3), z["x"], float(
-                np.interp(frame, *zip(*z["y"])))
-    return 1.0, 0, 0
+            return p if z.get("grow") else 1 - (1 - p) ** 3, z["scale"], z["x"], float(np.interp(frame, *zip(*z["y"])))
+    return 0.0, 1.0, 0, 0
 
 
-def zoomed(segs, zs, fps, start):
+def zoomed(segs, zs, fps, start, slow=()):
     """Move the faces to where the zooms put them, so the caption check sees the finished picture."""
     for g in segs:
         moved = []
         for x, y, size, *t in g["faces"]:
-            k, cx, cy = zoom_at(zs, (t[0] - start) * fps) if t else (1.0, 0, 0)
-            moved.append([cx + (x - cx) * k, cy + (y - cy) * k, size * k, *t])
+            frame = (t[0] - start) * fps if t else -1
+            e, k, cx, cy = zoom_at(zs, frame)
+            p = next((p for p in slow if p["from"] <= frame < p["to"]), None)
+            j = 1 + (p["scale"] - 1) * (frame - p["from"]) / (p["to"] - p["from"]) if p else 1
+            at = lambda v, c, q: (q + (v - q) * j) * (1 - e) + (c + (v - c) * k) * e  # from the push to the zoom
+            moved.append([at(x, cx, p["x"] if p else 0), at(y, cy, p["y"] if p else 0), size * (j * (1 - e) + k * e), *t])
         g["faces"] = moved
 
 
