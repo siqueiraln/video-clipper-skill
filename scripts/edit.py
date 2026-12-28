@@ -105,6 +105,14 @@ class Timeline:
                 sys.exit(f"edit file: the parts {p['a']:.2f}-{p['b']:.2f} and {q['a']:.2f}-{q['b']:.2f} overlap: "
                          "the same words would play twice")
 
+    def piece_at(self, t):
+        """The piece that plays the moment t, or None. A piece's start is on a whole frame, so it can fall a little after
+        the time asked for: within a frame of it, the piece that starts there wins over the one that ends there."""
+        near = [p for p in self.pieces if abs(p["a"] - t) <= 1 / self.fps]
+        if near:
+            return min(near, key=lambda p: abs(p["a"] - t))
+        return next((p for p in self.pieces if p["a"] <= t <= p["b"] + 1 / self.fps), None)
+
     def frame_in(self, p, t):
         """The first clip frame that shows what the source shows from t on, inside piece p."""
         return p["at"] + min(max(math.ceil((t - self.offset) * self.fps - p["first"] - 0.05), 0), p["n"])
@@ -209,7 +217,7 @@ def animation(x, cut, asset):
     if x.get("end") is not None or x.get("crop") or x.get("focus") or x.get("move"):
         sys.exit(f"edit file: a folder of frames plays whole, without end, crop, focus or move: {x}")
     t = parse_time(x.get("start", 0))
-    p = next((p for p in cut.pieces if p["a"] <= t < p["b"]), None)
+    p = cut.piece_at(t)
     if p is None:
         sys.exit(f"edit file: the animation at {t:.2f} falls in a part that doesn't play")
     src, n = asset(x["file"], "images")
@@ -224,7 +232,7 @@ def sounds(data, cut, asset):
     for x in data.get("sounds") or []:
         check(x, SOUND_KEYS, "sounds")
         t = parse_time(x.get("at", 0))
-        p = next((p for p in cut.pieces if p["a"] <= t < p["b"]), None)
+        p = cut.piece_at(t)
         if p is None:
             sys.exit(f"edit file: the sound at {t:.2f} falls in a part that doesn't play")
         out.append({"src": asset(x.get("file") or "missing file", "sounds"), "atMs": round(cut.sec(p, t) * 1000),

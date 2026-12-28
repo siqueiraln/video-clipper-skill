@@ -559,7 +559,7 @@ def main():
             clip["sounds"] = edit.sounds(plan, cut, asset)
             if plan.get("cover") is not None:
                 at = parse_time(plan["cover"])
-                p = next((p for p in cut.pieces if p["a"] <= at < p["b"]), None)
+                p = cut.piece_at(at)
                 if p is None:
                     sys.exit(f"edit file: the cover at {at:.2f} falls in a part that doesn't play")
                 clip["cover"] = min(cut.frame_in(p, at), p["at"] + p["n"] - 1)
