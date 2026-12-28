@@ -87,6 +87,7 @@ export type Topic = {
   imageBox: Rect;
   imageGrow?: number; // the whole picture, frame included, grows this much while it is up
   noTitle?: boolean;
+  cover?: boolean; // a still for the cover: the title stays up on any frame
   bandBox: Rect;
   speakerBox?: Rect; // its lower edge fades to black
   bottom?: "blur"; // under the speaker: the shot goes on, blurred and dark, instead of black
@@ -459,7 +460,7 @@ const TopicView: React.FC<{ data: ClipData; topic: Topic; scale: number; fontRea
     [data.title, family, bw, bh, scale, fontReady],
   );
   const whole = topic.layout === "full";
-  const bandOpacity = topic.noTitle ? 0 : whole ? interpolate(frame, [data.fps * 2.7, data.fps * 3], [1, 0], CLAMP) : 1;
+  const bandOpacity = topic.noTitle ? 0 : whole && !topic.cover ? interpolate(frame, [data.fps * 2.7, data.fps * 3], [1, 0], CLAMP) : 1;
   const zoom = data.style.zoomOnStatic ? interpolate(frame, [0, data.durationInFrames], [1, 1.06], CLAMP) : 1;
   return (
     <>

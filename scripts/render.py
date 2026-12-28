@@ -237,6 +237,22 @@ def join_voice(tmp, clip):
     return out
 
 
+def titled_cover(clip, build_rel, dest, work):
+    """The frame chosen in the edit file, without captions or pictures, with the title in its band."""
+    topic = dict(clip["topic"], images=[], imageFull=[], noTitle=False, cover=True)
+    if topic.get("layout") == "full":
+        w, h = clip["width"], clip["height"]
+        topic["bandBox"] = [0, round(h * 1100 / 1920), w, round(h * 240 / 1920)]
+    props = work / "cover.props.json"
+    props.write_text(json.dumps({"data": dict(clip, pages=[], topic=topic)}, ensure_ascii=False), encoding="utf-8")
+    r = subprocess.run([npx(), "remotion", "still", build_rel, "Clip", str(Path(dest).resolve()), f"--props={props}",
+                        f"--frame={clip['cover']}", "--image-format=jpeg", "--jpeg-quality=92", "--timeout=240000",
+                        "--log=error"], cwd=WORKSPACE, capture_output=True, text=True)
+    props.unlink(missing_ok=True)
+    if r.returncode:
+        print("warning: the cover could not be made\n" + r.stderr[-800:], file=sys.stderr)
+
+
 def save_cover(final, dur, dest, work):
     """The sharpest of five frames (skips blurry motion and transition frames). The clip's own title card is in it
     when the title shows for the whole clip."""
@@ -332,7 +348,10 @@ def main():
         elif vol is not None and vol < -45:
             problems.append(f"audio nearly silent ({vol} dB)")
         if s.get("export_thumbnail", True):
-            save_cover(final, dur, out_dir / f"{name}.jpg", tmp_dir)
+            if clip.get("cover") is not None:
+                titled_cover(render_data, build_rel, out_dir / f"{name}.jpg", tmp_dir)
+            else:
+                save_cover(final, dur, out_dir / f"{name}.jpg", tmp_dir)
         if s.get("export_srt", False):
             srt_of(clip, out_dir / f"{name}.srt")
         step = min(max(dur / 8, 0.5), 2.5)

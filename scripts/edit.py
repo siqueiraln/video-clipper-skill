@@ -13,6 +13,7 @@ module works out where it lands in the finished clip.
             snaps back; "warm": 0 to 1 = the colours get warmer with it
   "sounds": [{"file": "whoosh.mp3", "at": 70.2, "under_db": 14, "length": 1.5}]   sound effects; under_db = how far their
             loudest moment stays below the voice's
+  "cover": 60.4   the moment of the cover picture: no captions, with the title even when the clip has none
   "highlight": ["words of the title", ...]   shown in the band_highlight colour
 A relative "file" is looked for next to the edit file.
 """
@@ -26,7 +27,7 @@ import numpy as np
 
 from common import need, parse_time
 
-KEYS = {"parts", "pauses", "images", "zooms", "sounds", "highlight"}
+KEYS = {"parts", "pauses", "images", "zooms", "sounds", "highlight", "cover"}
 SOUND_KEYS = {"file": None, "at": None, "under_db": None, "length": None}
 ZOOM_KEYS = {"start": None, "end": None, "scale": None, "grow": (True, False), "warm": None}
 PUSH_RATE = 0.025  # slow_push: at most this much per second

@@ -541,6 +541,12 @@ def main():
         if cut:
             clip["parts"] = [[p["first"], p["n"]] for p in cut.pieces]  # source frame, length in frames
             clip["sounds"] = edit.sounds(plan, cut, asset)
+            if plan.get("cover") is not None:
+                at = parse_time(plan["cover"])
+                p = next((p for p in cut.pieces if p["a"] <= at < p["b"]), None)
+                if p is None:
+                    sys.exit(f"edit file: the cover at {at:.2f} falls in a part that doesn't play")
+                clip["cover"] = min(cut.frame_in(p, at), p["at"] + p["n"] - 1)
         clip["style"].update(captionPosition="auto", fontSize=min(clip["style"]["fontSize"], TOPIC_FONT))
     save_json(a.out, clip)
     print(f"{a.id}: {dur / fps:.1f}s, {out_w}x{out_h}@{fps}, {len(segs)} shots, {len(pages)} caption groups"
