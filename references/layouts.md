@@ -40,7 +40,6 @@ A different frame for podcasts, 1080x1920: the subject's picture (top 560 px), t
 speaker (the rest). The analyzer lays out only the speaker's part:
 - one view, on whoever is talking (`single_focus: auto` means `speaker` here), with the face high in its part so
   the captions fit under it
-- faces that never move (photos and posters on the wall) are ignored
 - webcam tiles are not looked for, because dark studio sets look like dividers: for a remote call, set each
   segment's `src` by hand
 - a shot with no face found is a centre crop, never the whole picture over a blur
@@ -85,6 +84,7 @@ layout is steadier and still right. For facecam-over-gameplay in vertical shorts
 
 - Faces come from OpenCV's YuNet detector: it finds profiles, but the back of a head, heavy shadows, masks and
   very small faces may be missed. A missed face falls back to the tile centre. Check the sheets and fix by hand.
+- Faces that never move (photos, posters) are ignored when a moving face is in the same shot.
 - The divider detection expects dark lines or backgrounds between webcams. Layouts with bright or patterned
   dividers look like one picture: faces then drive the framing instead.
 - Tracking is smoothed over ~2 s, so very fast movement lags slightly behind.

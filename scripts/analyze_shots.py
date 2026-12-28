@@ -280,8 +280,7 @@ def clusters_in(region, idx):
             best["pts"].append((i, cx, cy, mouth, eyes))
     need = max(2, int(len(idx) * 0.25))
     cl = sorted([c for c in cl if c["seen"] >= need], key=lambda c: -c["size"])
-    if TOPIC:
-        cl = [c for c in cl if not frozen(c)] or cl
+    cl = [c for c in cl if not frozen(c)] or cl
     # faces much smaller than the main one are posters, photos or a TV in the background, not another person
     return [c for c in cl if c["size"] >= cl[0]["size"] * 0.55] if cl else []
 
