@@ -3,7 +3,10 @@
 Usage:
   python settings.py                                  # print the settings as JSON
   python settings.py --set caption_style=pop --set custom_colors.active=#00ff00 --out run/settings.json
-  python settings.py --file other_settings.md
+  python settings.py --file other_settings.md         # only that file
+
+Your own settings: <working folder>/settings.local.md (a ```yaml block with just the lines you change) is applied on
+top of the skill's settings.md. It stays out of the repository, so updating the skill never touches it.
 
 Values: on/true/yes -> true, off/false/no -> false, numbers -> numbers, [..] -> list, anything else -> text.
 Paths (output_folder, log_file, watermark, background_music) come out absolute: "~" is the home folder, and a
@@ -18,7 +21,7 @@ from pathlib import Path
 
 PATH_KEYS = ("output_folder", "log_file", "watermark", "background_music")
 
-from common import SKILL_DIR, save_json, utf8
+from common import HOME, SKILL_DIR, save_json, utf8
 
 
 def strip_comment(line):
@@ -85,6 +88,12 @@ def parse(text):
 def load(path=None, overrides=()):
     p = Path(path) if path else SKILL_DIR / "settings.md"
     data = parse(p.read_text(encoding="utf-8"))
+    local = HOME / "settings.local.md"
+    if not path and local.exists():
+        for k, v in parse(local.read_text(encoding="utf-8")).items():
+            if k not in data:
+                print(f"warning: '{k}' in {local} is not a known setting", file=sys.stderr)
+            data[k] = {**data[k], **v} if isinstance(v, dict) and isinstance(data.get(k), dict) else v
     for o in overrides:
         key, _, val = o.partition("=")
         key = key.strip()

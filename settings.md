@@ -16,6 +16,9 @@ Change a value, save the file, and the next run uses it. Claude reads the YAML b
    In `assisted` mode it shows a short **video profile** with every `auto` choice before rendering, so you can
    change any of them. In `autopilot` mode it writes the profile to a log and carries on.
 
+To keep your choices out of this file (a shared copy of the skill, or one you update with `git pull`), put only the
+lines you change in a ```` ```yaml ```` block in `~/.video-clipper/settings.local.md`. It wins over this file.
+
 Lines starting with `#` are notes, not settings. Allowed values are listed in each note.
 
 ```yaml
@@ -142,7 +145,8 @@ title: on                     # on | off   (a short title card naming the clip)
 title_language: auto          # auto (same as captions) | english | any language
 title_position: top           # top | split (on the line between split views) | bottom
 title_duration: full          # full = whole clip | intro = first 3 seconds only
-watermark: off                # off | path to a PNG logo, e.g. assets/logo.png
+watermark: off                # off | full path to a PNG logo, anywhere on the computer. Best set in
+                              # settings.local.md, so the logo never enters this repository
 watermark_position: top_right # top_left | top_right | bottom_left | bottom_right
 progress_bar: off             # on = thin bar along the bottom showing time left
 end_card: off                 # off | text shown for the last 1.5 s, e.g. "Full video on my channel"
@@ -164,7 +168,8 @@ download_mode: auto           # auto | sections (only the clip parts, fast) | fu
 transcript_source: auto       # auto    = the platform's captions, local Whisper when there are none
                               # whisper = always transcribe locally (more accurate, slower)
 whisper_model: large-v3       # small | medium | large-v3 (bigger = more accurate, slower)
-spoken_language: auto         # auto | a language code (hi, en, es, ...)
+                              # | full path to a model folder already on this computer
+spoken_language: auto         # auto | a language code (pt, hi, en, es, ...); given to Whisper as --lang
 
 # ─────────────────────────────── OUTPUT ─────────────────────────────────────
 cleanup: full                 # what to delete once the clips are finished (and uploaded, if that's on):
