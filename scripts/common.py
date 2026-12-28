@@ -89,15 +89,28 @@ TOPIC_SAFE = {"top": 130, "left": 60, "right": 140, "bottom": 484}
 TOPIC_FONT = 84  # largest caption size, px at 1080 wide
 
 
-def topic_caption(w, h, font=TOPIC_FONT):
-    """(centre, half height) of the topic format's captions: as low as the app's description allows."""
+# topic_layout: full. The speaker fills the screen; the pictures and the title come up over the chest, under the eyes
+TOPIC_CARD = (780 / 1920, 1240 / 1920)
+TOPIC_INTRO = (1112 / 1920, 1254 / 1920)  # the title, for the first 3 seconds
+TOPIC_CAPTION = 1330 / 1920
+
+
+def topic_caption(w, h, font=TOPIC_FONT, full=False):
+    """(centre, half height) of the topic format's captions: as low as the app's description allows, or a little
+    higher with topic_layout: full, where nothing stands on top of the face."""
     scale = min(w, h) / 1080
     half = min(font, TOPIC_FONT) * scale * 0.6  # half a caption line, outline included
+    if full:
+        return h * TOPIC_CAPTION, half
     return h - TOPIC_SAFE["bottom"] * scale - half, half
 
 
-def topic_boxes(w, h):
+def topic_boxes(w, h, full=False):
     """(picture, band, speaker) output rects of the topic format."""
+    if full:
+        rows = lambda span: [int(round(h * v / 2) * 2) for v in span]
+        (p1, p2), (b1, b2) = rows(TOPIC_CARD), rows(TOPIC_INTRO)
+        return [0, p1, w, p2 - p1], [0, b1, w, b2 - b1], [0, 0, w, h]
     y1, y2 = (int(round(h * v / 2) * 2) for v in TOPIC_BAND)
     y3 = int(round(h * TOPIC_END / 2) * 2)
     return [0, 0, w, y1], [0, y1, w, y2 - y1], [0, y2, w, y3 - y2]

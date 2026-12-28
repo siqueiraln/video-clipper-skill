@@ -63,6 +63,9 @@ clip_format: standard         # standard = the video fills the frame, laid out b
                               #            is talking below, followed by the crop. Captions stay in the speaker's
                               #            part, off the face and clear of TikTok's buttons and description.
                               #            Each clip needs a picture (build_clip.py --image)
+topic_layout: band            # clip_format: topic. band = as above | full = the speaker fills the screen the whole time,
+                              # the title band shows for 3 seconds, and the pictures of the edit file (`--edit`) come up
+                              # in one fixed full-width strip under the eyes, above the captions. No --image needed
 band_bg: "#D0021B"            # colour of the title band (clip_format: topic)
 band_text: "#FFFFFF"          # colour of the title in the band
 band_highlight: "#FFD60A"     # colour of the title words marked in the edit file (references/editing.md)

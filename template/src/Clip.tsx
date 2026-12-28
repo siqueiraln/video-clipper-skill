@@ -74,7 +74,8 @@ type Picture = {
 type Zoom = { from: number; to: number; scale: number; x: number; y: [number, number][]; in: number; out: number };
 
 export type Topic = {
-  image: string;
+  layout?: "full"; // the speaker fills the screen, the pictures come up in imageBox, the title is gone after 3 seconds
+  image: string | null;
   imageFocus: string;
   imageFull?: [number, number][]; // frames where the picture fills the screen behind the band
   zooms?: Zoom[];
@@ -431,6 +432,8 @@ const TopicView: React.FC<{ data: ClipData; topic: Topic; scale: number; fontRea
     () => fitTitle(data.title, family, bw - 96 * scale, bh - 32 * scale, scale),
     [data.title, family, bw, bh, scale, fontReady],
   );
+  const whole = topic.layout === "full";
+  const bandOpacity = whole ? interpolate(frame, [data.fps * 2.7, data.fps * 3], [1, 0], CLAMP) : 1;
   const zoom = data.style.zoomOnStatic ? interpolate(frame, [0, data.durationInFrames], [1, 1.06], CLAMP) : 1;
   return (
     <>
@@ -446,19 +449,21 @@ const TopicView: React.FC<{ data: ClipData; topic: Topic; scale: number; fontRea
           }}
         />
       ) : null}
-      <div style={{ position: "absolute", left: ix, top: iy, width: iw, height: ih, overflow: "hidden" }}>
-        <Img
-          src={staticFile(topic.image)}
-          style={{
-            width: "100%",
-            height: "100%",
-            objectFit: "cover",
-            objectPosition: topic.imageFocus,
-            transform: `scale(${zoom})`,
-            transformOrigin: topic.imageFocus,
-          }}
-        />
-      </div>
+      {topic.image && !whole ? (
+        <div style={{ position: "absolute", left: ix, top: iy, width: iw, height: ih, overflow: "hidden" }}>
+          <Img
+            src={staticFile(topic.image)}
+            style={{
+              width: "100%",
+              height: "100%",
+              objectFit: "cover",
+              objectPosition: topic.imageFocus,
+              transform: `scale(${zoom})`,
+              transformOrigin: topic.imageFocus,
+            }}
+          />
+        </div>
+      ) : null}
       {(topic.images ?? [])
         .filter((p) => frame >= p.from && frame < p.to)
         .map((p, i) => (
@@ -471,6 +476,7 @@ const TopicView: React.FC<{ data: ClipData; topic: Topic; scale: number; fontRea
           top: by,
           width: bw,
           height: bh,
+          opacity: bandOpacity,
           background: topic.bandBg,
           color: topic.bandText,
           display: "flex",

@@ -29,6 +29,7 @@ KEYS = {"parts", "pauses", "images", "zooms", "sounds", "highlight"}
 SOUND_KEYS = {"file": None, "at": None, "under_db": None, "length": None}
 ZOOM_KEYS = {"start": None, "end": None, "scale": None}
 ZOOM_IN, ZOOM_OUT = 4, 7  # frames at 30 fps
+EYES = 0.02  # where glasses end, from the face's centre, in face sizes
 HAIR, CHIN = 0.80, 0.50  # from the face's centre, in face sizes (see analyze_shots.py)
 IMAGE_KEYS = {"file": None, "start": None, "end": None, "where": ("top", "full"), "focus": None,
               "move": ("in", "out", "left", "right", "none"), "change": ("cut", "fast"), "crop": None}
@@ -169,6 +170,8 @@ def images(data, cut, asset, base, base_focus):
         if not found:
             print(f"warning: the picture at {a:.2f}-{b:.2f} falls in a part that doesn't play", file=sys.stderr)
         src = asset(x["file"], "images") if x.get("file") else base
+        if not src:
+            sys.exit(f"edit file: the picture at {a:.2f}-{b:.2f} has no \"file\"")
         for f0, f1 in found:
             out.append({"from": f0, "to": f1, "src": src, "full": x.get("where", "top") == "full",
                         "focus": x.get("focus") or ("50% 50%" if x.get("file") else base_focus),
@@ -260,6 +263,16 @@ def zooms(data, cut, segs, box, caption_top, start):
                             "y": keys,
                             "in": fast if x0 == f0 else 0, "out": back if x1 == f1 else 0})
     return out
+
+
+def eyes_covered(pictures, segs, top, fps, start):
+    """topic_layout: full. A warning for every picture whose upper edge is over the speaker's eyes."""
+    for p in pictures:
+        low = [f[1] + f[2] * EYES for g in segs for f in g["faces"]
+               if len(f) > 3 and p["from"] <= (f[3] - start) * fps < p["to"]]
+        if low and not p["full"] and np.percentile(low, 80) > top:
+            print(f"warning: clip {p['from'] / fps:.2f}: the picture covers the eyes ({np.percentile(low, 80) - top:.0f} px)",
+                  file=sys.stderr)
 
 
 def zoom_at(zs, frame):

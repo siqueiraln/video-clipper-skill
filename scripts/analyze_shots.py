@@ -56,11 +56,12 @@ TOPIC = opt("clip_format", "standard") == "topic"
 if TOPIC:  # lay out the speaker's part only; the rest of the frame is the picture and the title band
     if FULL_H <= FULL_W:
         sys.exit("clip_format: topic needs orientation: vertical")
-    TOP, OUT_H = topic_boxes(FULL_W, FULL_H)[2][1::2]
+    WHOLE = opt("topic_layout", "band") == "full"
+    TOP, OUT_H = topic_boxes(FULL_W, FULL_H, WHOLE)[2][1::2]
 PORTRAIT = OUT_H >= OUT_W
 FACE_Y = 0.27 if TOPIC else 0.42  # face height in the crop; higher in topic, to leave room for the captions
 if TOPIC:  # where the captions start, inside the speaker's part: the chin has to stay above it
-    _y, _half = topic_caption(FULL_W, FULL_H, float(opt("font_size", 108)))
+    _y, _half = topic_caption(FULL_W, FULL_H, float(opt("font_size", 108)), WHOLE)
     CAPTION_TOP = _y - _half - TOP
 ANGLE = opt("angle_mode", "auto")
 ARRANGE = opt("multi_layout", "auto")
@@ -763,7 +764,7 @@ if TOPIC:
         s["faces"] = [[f[0], f[1] + TOP, *f[2:]] for f in s["faces"]]
 
 save_json(A.out, {"source": {"path": A.video, "w": W, "h": H, "fps": FPS}, "out": {"w": FULL_W, "h": FULL_H},
-                  "format": "topic" if TOPIC else "standard",
+                  "format": "topic" if TOPIC else "standard", **({"topicLayout": "full"} if TOPIC and WHOLE else {}),
                   "start": A.start, "end": A.end, "offset": A.offset, "segments": merged})
 for s in merged:
     desc = " ".join(f"{p['mode'][:3]}{'~' if 'track' in p else ''}{p['src']}" for p in s["panels"])

@@ -252,7 +252,7 @@ def caption_y(panels, faces, s, out_w, out_h):
 def place_topic_captions(pages, segs, s, out_w, out_h, fps, start):
     """The topic format has one spot for captions, right above the app's description: analyze_shots.py frames the
     speaker to leave it free. Returns a warning, with its time, for every caption that still touches a face."""
-    y, half = topic_caption(out_w, out_h, float(s.get("font_size", 108) or 108))
+    y, half = topic_caption(out_w, out_h, float(s.get("font_size", 108) or 108), s.get("topic_layout") == "full")
     slack, out = half * 0.2, []
     for p in pages:
         p["y"] = round(y)
@@ -341,11 +341,12 @@ def style_of(s):
 
 
 def topic_of(s, image, focus, full, out_w, out_h):
-    picture, band, speaker = topic_boxes(out_w, out_h)
-    return {"image": asset(image), "imageFocus": focus, "imageFull": full, "imageBox": picture, "bandBox": band,
+    whole = s.get("topic_layout") == "full"
+    picture, band, speaker = topic_boxes(out_w, out_h, whole)
+    return {**({"layout": "full"} if whole else {}), "image": asset(image), "imageFocus": focus, "imageFull": full, "imageBox": picture, "bandBox": band,
             "speakerBox": speaker,
             **({"bottom": "blur"} if s.get("speaker_bottom") == "blur" else {}),
-            "bandBg": s.get("band_bg") or "#D0021B", "bandText": s.get("band_text") or "#FFFFFF", "safe": TOPIC_SAFE}
+            "bandBg": s.get("band_bg") or "#D0021B", "bandText": s.get("band_text") or "#FFFFFF", "safe": dict(TOPIC_SAFE, left=120, right=120) if whole else TOPIC_SAFE}  # whole: captions in the middle
 
 
 def main():
@@ -385,8 +386,13 @@ def main():
     topic = shots.get("format") == "topic"
     if topic != (s.get("clip_format") == "topic"):
         sys.exit("clip_format changed since the shots were analysed: run analyze_shots.py again")
-    if topic and not (a.title.strip() and a.image and Path(a.image).expanduser().is_file()):
+    whole = topic and s.get("topic_layout", "band") == "full"
+    if topic and whole != (shots.get("topicLayout") == "full"):
+        sys.exit("topic_layout changed since the shots were analysed: run analyze_shots.py again")
+    if topic and not (a.title.strip() and (whole or a.image and Path(a.image).expanduser().is_file())):
         sys.exit("clip_format: topic needs --title and --image (an existing picture file)")
+    if whole and a.image_full:
+        sys.exit("--image-full needs topic_layout: band")
 
     src_path = Path(shots["source"]["path"]).resolve()
     try:
@@ -484,9 +490,11 @@ def main():
         full = [f for span in a.image_full for f in frames_of(span)]
         pictures = edit.images(plan, cut, asset, asset(a.image), a.image_focus) if cut else []
         if cut:
-            y, half = topic_caption(out_w, out_h, float(s.get("font_size", 108) or 108))
-            zoom = edit.zooms(plan, cut, segs, topic_boxes(out_w, out_h)[2], y - half, start)
+            y, half = topic_caption(out_w, out_h, float(s.get("font_size", 108) or 108), whole)
+            zoom = edit.zooms(plan, cut, segs, topic_boxes(out_w, out_h, whole)[2], y - half, start)
             edit.zoomed(segs, zoom, fps, start)
+            if whole:
+                edit.eyes_covered(pictures, segs, topic_boxes(out_w, out_h, whole)[0][1], fps, start)
             hidden = full + [[p["from"], p["to"]] for p in pictures if p["full"]]
             for x in segs:  # no face to cover while a picture fills the screen
                 x["faces"] = [f for f in x["faces"] if not any(f0 <= (f[3] - start) * fps < f1 for f0, f1 in hidden)]

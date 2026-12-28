@@ -43,6 +43,8 @@ it lands. Nothing is required; leave out what you don't use. A relative `file` i
   `crop`: 1.6 shows a smaller piece of the picture, around `focus`, when what matters is a small part of it.
   Show what is being said at that moment, not decoration. The face stays on screen most of the time, and always on the
   punchline. The rules for the author and the license are the same as for `--image`, for every picture.
+  With `topic_layout: full` the pictures come up in one strip over the speaker's chest: 6 to 9 per minute, 1 to 2 s
+  each, only where they help to understand. The script warns when one would cover the eyes.
 - **zooms**: a quick push on the face, held until `end`. Use it on the few words that matter. The scale is a maximum:
   it is made smaller when the head wouldn't fit between the band and the captions, and the script says so.
 - **sounds**: `under_db` is how far the loudest moment of the effect stays below the loudest moment of the voice (14
