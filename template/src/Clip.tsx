@@ -605,7 +605,7 @@ const Captions: React.FC<{ data: ClipData; y: number; scale: number }> = ({ data
           // topic: a long word would grow over its neighbour, so its growth is capped in em, not only in percent
           const room = data.topic ? (s.monoGrow ? 0.24 : 0.16) / Math.max(w.text.length * 0.66, 1) : 1;
           const beat = [0.6, 1, 0.66, 0.33][frame - Math.ceil((w.startMs / 1000) * fps - 1e-6)] ?? 0; // at 30 fps
-          const jump = on && s.captionBounce ? beat * Math.min(s.captionBounce, 0.5 / Math.max(w.text.length * 0.66, 1)) : 0;
+          const jump = on && s.captionBounce ? beat * Math.min(s.captionBounce, 0.3 / Math.max(w.text.length * 0.66, 1)) : 0;
           const grow = on ? 1 + Math.min(s.monoGrow ? 0.18 : 0.08, room) + jump : 1;
           const glow = hot && s.glow && !s.monoGrow ? `0 0 ${size * 0.28}px ${s.activeColor}` : "";
           const drop = boxed ? "" : `0 ${size * 0.06}px 0 ${s.outlineColor}`;
