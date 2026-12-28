@@ -169,6 +169,10 @@ def images(data, cut, asset, base, base_focus):
             out.append({"from": f0, "to": f1, "src": src, "full": x.get("where", "top") == "full",
                         "focus": x.get("focus") or ("50% 50%" if x.get("file") else base_focus),
                         "move": x.get("move", "in"), "change": x.get("change", "cut")})
+    out.sort(key=lambda p: (p["full"], p["from"]))  # the later one goes on top
+    for p, q in zip(out, out[1:]):
+        if q["change"] == "fast" and p["full"] == q["full"] and p["to"] == q["from"]:
+            p["to"] = min(p["to"] + 4, q["to"])  # stays behind while the next one lands, so the main picture doesn't flash
     return out
 
 
