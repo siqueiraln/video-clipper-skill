@@ -221,7 +221,7 @@ def caption_y(panels, faces, s, out_w, out_h, topic=False):
     if topic:  # inside the speaker's part and above the app's description; a little lower only to clear a face
         half = min(half, TOPIC_FONT * scale * 0.6)
         low = out_h - TOPIC_SAFE["bottom"] * scale - half
-        cands = [low, low + 50 * scale, topic_boxes(out_w, out_h)[2][1] + half + 10 * scale]
+        cands = [low, low + 50 * scale, low + 100 * scale]
 
     def overlap(y):
         tot = 0.0
