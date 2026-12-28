@@ -380,7 +380,10 @@ def main():
     for x, y in zip(segs, segs[1:]):
         y["from"] = x["to"]
 
-    toks, markers, bleeps = caption_words(words, start, end, a.captions, s, a.emphasis, transcript.get("language"))
+    language = transcript.get("language")  # empty for a subtitle file with no language in its name
+    if not language and s.get("spoken_language") not in (None, "", "auto"):
+        language = str(s["spoken_language"])
+    toks, markers, bleeps = caption_words(words, start, end, a.captions, s, a.emphasis, language)
     pages = paginate(toks, markers, s, start)
     out_w, out_h = shots["out"]["w"], shots["out"]["h"]
     if topic or s.get("caption_position", "auto") == "auto":
