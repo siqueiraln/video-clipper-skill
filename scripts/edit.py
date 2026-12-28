@@ -6,7 +6,7 @@ module works out where it lands in the finished clip.
   "parts":  ["52.1-56.2", "50.6-52.1", "56.2-105.9"]   played in this order (default: --start to --end, whole)
   "pauses": {"longer_than": 0.5, "leave": 0.15, "keep": ["99.7-101.2"]}   silences to shorten, and the ones to keep
   "images": [{"file": "a.jpg", "start": 60.1, "end": 62.4, "where": "top" | "full", "focus": "50% 30%",
-              "move": "in" | "out" | "left" | "right" | "none", "change": "cut" | "fast"}]
+              "move": "in" | "out" | "left" | "right" | "none", "change": "cut" | "fast", "crop": 1.0}]
             top = above the title band; full = fills the screen behind the band. No "file" = the clip's --image
   "zooms":  [{"start": 70.2, "end": 71.4, "scale": 1.2}]   quick zoom on the speaker's face, held, then back. It is made
             smaller when the head wouldn't fit between the band and the captions
@@ -31,7 +31,7 @@ ZOOM_KEYS = {"start": None, "end": None, "scale": None}
 ZOOM_IN, ZOOM_OUT = 4, 7  # frames at 30 fps
 HAIR, CHIN = 0.80, 0.50  # from the face's centre, in face sizes (see analyze_shots.py)
 IMAGE_KEYS = {"file": None, "start": None, "end": None, "where": ("top", "full"), "focus": None,
-              "move": ("in", "out", "left", "right", "none"), "change": ("cut", "fast")}
+              "move": ("in", "out", "left", "right", "none"), "change": ("cut", "fast"), "crop": None}
 RATE = 16000
 
 
@@ -172,9 +172,10 @@ def images(data, cut, asset, base, base_focus):
         for f0, f1 in found:
             out.append({"from": f0, "to": f1, "src": src, "full": x.get("where", "top") == "full",
                         "focus": x.get("focus") or ("50% 50%" if x.get("file") else base_focus),
-                        "move": x.get("move", "in"), "change": x.get("change", "cut")})
+                        "move": x.get("move", "in"), "change": x.get("change", "cut"),
+                        **({"crop": max(float(x["crop"]), 1)} if x.get("crop") else {})})
     out.sort(key=lambda p: (p["full"], p["from"]))  # the later one goes on top
-    look = lambda p: (p["src"], p["full"], p["focus"], p["move"])
+    look = lambda p: (p["src"], p["full"], p["focus"], p["move"], p.get("crop"))
     one = []
     for p in out:  # the same picture on both sides of a joint is one picture, moving on without a jump
         if one and look(one[-1]) == look(p) and one[-1]["to"] == p["from"] and p["change"] == "cut":

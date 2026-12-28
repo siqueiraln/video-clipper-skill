@@ -67,6 +67,7 @@ type Picture = {
   focus: string;
   move: "in" | "out" | "left" | "right" | "none";
   change: "cut" | "fast";
+  crop?: number; // shows less of the picture, around the focus
 };
 
 // x, y: the point of the frame that stays still; y follows the head ([clip frame, y]). in/out: frames to get there and back (0 = already there)
@@ -391,19 +392,25 @@ const MovingPicture: React.FC<{ picture: Picture; box: Rect }> = ({ picture, box
   const land = picture.change === "fast" ? interpolate(frame, [0, 4], [0, 1], CLAMP) : 1;
   const zoom = { in: 1.02 + 0.1 * t, out: 1.12 - 0.1 * t, left: 1.1, right: 1.1, none: 1 }[picture.move];
   const shift = picture.move === "left" ? 4 - 8 * t : picture.move === "right" ? 8 * t - 4 : 0; // % of the width
+  const img = (style: React.CSSProperties) => (
+    <Img
+      src={staticFile(picture.src)}
+      style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: picture.focus, ...style }}
+    />
+  );
+  const drift: React.CSSProperties = {
+    transform: `translateX(${shift}%) scale(${zoom * (1.12 - 0.12 * land)})`,
+    transformOrigin: shift === 0 && picture.move !== "left" && picture.move !== "right" ? picture.focus : "50% 50%",
+  };
   return (
     <div style={{ position: "absolute", left: x, top: y, width: w, height: h, overflow: "hidden", opacity: 0.25 + 0.75 * land }}>
-      <Img
-        src={staticFile(picture.src)}
-        style={{
-          width: "100%",
-          height: "100%",
-          objectFit: "cover",
-          objectPosition: picture.focus,
-          transform: `translateX(${shift}%) scale(${zoom * (1.12 - 0.12 * land)})`,
-          transformOrigin: shift === 0 && picture.move !== "left" && picture.move !== "right" ? picture.focus : "50% 50%",
-        }}
-      />
+      {picture.crop ? (
+        <div style={{ width: "100%", height: "100%", ...drift }}>
+          {img({ transform: `scale(${picture.crop})`, transformOrigin: picture.focus })}
+        </div>
+      ) : (
+        img(drift)
+      )}
     </div>
   );
 };

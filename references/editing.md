@@ -40,6 +40,7 @@ it lands. Nothing is required; leave out what you don't use. A relative `file` i
   laugh or a breath is not a pause. `keep`: the ones that stay.
 - **images**: `where: top` changes the picture above the band; `full` fills the screen behind it and hides the speaker.
   `move`: `in`, `out`, `left`, `right`, `none`. `change`: `cut` or `fast` (lands in 4 frames). No `file` = the main one.
+  `crop`: 1.6 shows a smaller piece of the picture, around `focus`, when what matters is a small part of it.
   Show what is being said at that moment, not decoration. The face stays on screen most of the time, and always on the
   punchline. The rules for the author and the license are the same as for `--image`, for every picture.
 - **zooms**: a quick push on the face, held until `end`. Use it on the few words that matter. The scale is a maximum:
