@@ -49,7 +49,7 @@ One folder per source video, named after it, e.g. `out/clips/Why GTA 6 Graphics 
 | `01 - <title>.srt` | Subtitles (if `export_srt` is on) |
 | `_data/01 - <title>.meta.json` | Post text and upload info: YouTube title, description, hashtags, tags; Instagram caption (and TikTok, if in `post_platforms`); pinned comment; suggested posting time |
 | `posts.md` | All of that, copy-ready, for every clip, with YouTube links once uploaded |
-| `_data/checks/01 - <title>.jpg` | An 8-frame contact sheet used to check the clip |
+| `_data/checks/01 - <title>.jpg` | A contact sheet (a frame every 2.5 s) used to check the clip |
 | `_data/render_results.json` | Size, length and audio level of every render |
 
 When the clips aren't uploaded automatically, Claude also gives the full post text for every clip right in the
@@ -320,7 +320,7 @@ Every decision is written to `shots_N.json`, which can be edited by hand.
   background music (added after the boost, so it isn't boosted), then levels loudness to −14 LUFS (what Shorts
   and Reels normalise to) in two passes, so the level is accurate
 - saves the cover image (the sharpest of five frames) and `.srt`
-- **checks** size, length and audio, and makes an 8-frame contact sheet
+- **checks** size, length and audio, and makes a contact sheet with a frame every 2.5 s
 
 A clip's number comes from its rank, so re-rendering one clip on its own keeps its number and file name.
 Temporary files are kept per video, so two runs can render at the same time.

@@ -7,7 +7,7 @@ For every clip it writes, in --out-dir (one folder per source video):
   <name>.mp4                the finished clip, named by the file_name setting (default "01 - <title>")
   <name>.jpg                cover image (if export_thumbnail)
   <name>.srt                subtitles (if export_srt)
-  _data/checks/<name>.jpg   8-frame contact sheet: LOOK AT IT before calling the clip done
+  _data/checks/<name>.jpg   contact sheet, a frame every 2.5 s: LOOK AT IT before calling the clip done
   _data/render_results.json one entry per clip (a re-render replaces that clip's entry)
 and prints one summary line per clip (size, length, audio level, problems found).
 
@@ -277,9 +277,10 @@ def main():
             save_cover(final, dur, out_dir / f"{name}.jpg", tmp_dir)
         if s.get("export_srt", False):
             srt_of(clip, out_dir / f"{name}.srt")
-        step = max(dur / 8, 0.5)
+        step = min(max(dur / 8, 0.5), 2.5)
+        rows = math.ceil(round(dur / step) / 8)
         subprocess.run([need("ffmpeg"), "-v", "error", "-y", "-i", str(final), "-vf",
-                        f"fps=1/{step:.3f},scale=240:-2,tile=8x1", "-frames:v", "1",
+                        f"fps=1/{step:.3f},scale=240:-2,tile=8x{rows}", "-frames:v", "1",
                         str(checks / f"{name}.jpg")], check=False)
         res = {"clip": name, "file": str(final), "ok": not problems, "seconds": round(info["duration"], 1),
                "size": f"{info['width']}x{info['height']}", "mean_volume_db": vol, "problems": problems,
