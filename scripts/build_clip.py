@@ -445,7 +445,7 @@ def main():
                 segs.append(segment(x, f0, f1))
         joined(segs, 0, dur)
 
-    for a0, b0 in [(p["a"], p["b"]) for p in cut.pieces] if cut else [(start, end)]:
+    for a0, b0 in cut.asked if cut else [(start, end)]:
         for warning in cut_words(words, a0, b0):
             print(f"warning: {warning}", file=sys.stderr)
     language = transcript.get("language")  # empty for a subtitle file with no language in its name

@@ -125,7 +125,8 @@ class Timeline:
             over = [(min(e, p["b"]) - max(w["t"], p["a"]), -i) for i, p in enumerate(self.pieces)]
             best, i = max(over)
             p = self.pieces[-i]
-            if best <= 0.3 * (e - w["t"]):  # only a sliver of it, or nothing, is heard
+            heard = sum(max(x[0], 0) for x in over)  # a pause cut inside a word splits it in two
+            if heard <= 0.3 * (e - w["t"]):  # only a sliver of it, or nothing
                 later = [q for q in self.pieces if 0 <= q["a"] - w["t"] < 2]
                 before = any(0 <= w["t"] - q["b"] < 2 for q in self.pieces)
                 if not (later and before):
@@ -294,6 +295,9 @@ def load(path, data, start, end, video, offset, fps):
     for a, b in parts:
         if a < start - 0.01 or b > end + 0.01:
             sys.exit(f"edit file: the part {a:.2f}-{b:.2f} is outside --start/--end: shots and captions only cover that range")
+    asked = parts
     if data.get("pauses"):
         parts = shorten(parts, data["pauses"], video, offset)
-    return data, Timeline(parts, offset, fps)
+    line = Timeline(parts, offset, fps)
+    line.asked = asked  # before the pauses came out: only these ends can cut a word
+    return data, line
