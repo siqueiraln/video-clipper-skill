@@ -187,6 +187,7 @@ clip to `OUT/_data/checks/`. **Open every check sheet** (read the image) before 
 - captions covering faces
 - captions wrapping onto two lines
 - a caption that doesn't match what is said
+- moments listed in `warnings` (a caption touching a chin): they are in `<name> - warnings.jpg`
 - `clip_format: topic`: the subject cut off in the picture (`--image-focus`), or the title band hard to read
 
 Fix the shots JSON or the settings, rebuild that one clip and render it again on its own

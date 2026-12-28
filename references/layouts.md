@@ -36,18 +36,21 @@ Horizontal output (16:9) uses side-by-side columns instead of top/bottom rows.
 
 ## The topic format (`clip_format: topic`)
 
-A different frame for podcasts, 1080x1920: the subject's picture (top 560 px), the title band (220 px) and the
-speaker (the rest). The analyzer lays out only the speaker's part:
-- one view, on whoever is talking (`single_focus: auto` means `speaker` here), with the face high in its part so
-  the captions fit under it
+A different frame for podcasts, 1080x1920: the subject's picture (top 460 px), the title band (200 px) and the
+speaker (1140 px, then a fade to black under the app's description). The analyzer lays out only the speaker's part:
+- one view, on whoever is talking (`single_focus: auto` means `speaker` here), framed so that the hair
+  or cap stays under the band and the chin above the captions. The crop moves with the head when it has to
+- captions have one spot, right above the app's description. When a head moves too much for any crop, build_clip.py
+  warns with the time and the check sheet gets a second picture with those moments: look at them, and edit that shot's
+  `src` or `track` if a face is really covered
 - webcam tiles are not looked for, because dark studio sets look like dividers: for a remote call, set each
   segment's `src` by hand
 - a shot with no face found is a centre crop, never the whole picture over a blur
 
-Panels' `box` still uses the full frame: the speaker's part is `[0, 780, 1080, 1140]`.
+Panels' `box` still uses the full frame: the speaker's part is `[0, 660, 1080, 1140]`.
 `--image-full 50.6-51.7` (build_clip.py) lets the picture fill the screen behind the band for that stretch: use it when
 the camera is on the wrong person, most of all in the opening second. End it exactly on a camera cut.
-`--image-focus "50% 30%"` picks what stays visible when the picture is cropped to 1080x560: x then y, 0% = left/top.
+`--image-focus "50% 30%"` picks what stays visible when the picture is cropped to 1080x460: x then y, 0% = left/top.
 
 ## Reading the printed summary
 

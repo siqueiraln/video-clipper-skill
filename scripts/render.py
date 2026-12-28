@@ -282,9 +282,21 @@ def main():
         subprocess.run([need("ffmpeg"), "-v", "error", "-y", "-i", str(final), "-vf",
                         f"fps=1/{step:.3f},scale=240:-2,tile=8x{rows}", "-frames:v", "1",
                         str(checks / f"{name}.jpg")], check=False)
+        warnings = clip.get("warnings") or []
+        flagged = checks / f"{name} - warnings.jpg"
+        flagged.unlink(missing_ok=True)
+        if warnings:
+            at = [min(round(w["atMs"] * clip["fps"] / 1000), clip["durationInFrames"] - 1) for w in warnings[:40]]
+            subprocess.run([need("ffmpeg"), "-v", "error", "-y", "-i", str(final), "-vf",
+                            "select='" + "+".join(f"eq(n,{n_})" for n_ in at) + "',scale=360:-2,"
+                            f"tile={min(len(at), 5)}x{math.ceil(len(at) / 5)}", "-fps_mode", "vfr", "-frames:v", "1",
+                            str(flagged)], check=False)
         res = {"clip": name, "file": str(final), "ok": not problems, "seconds": round(info["duration"], 1),
                "size": f"{info['width']}x{info['height']}", "mean_volume_db": vol, "problems": problems,
                "check_sheet": str(checks / f"{name}.jpg"), "data": props, "title": clip["title"], "rank": n}
+        if warnings:
+            res["warnings"] = [f"{w['atMs'] / 1000:.1f}s \"{w['text']}\": {w['problem']}" for w in warnings]
+            res["warnings_sheet"] = str(flagged)
         results.append(res)
         print("   " + json.dumps(res, ensure_ascii=False), flush=True)
     done = {r["data"] for r in results}

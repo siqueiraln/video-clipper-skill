@@ -26,7 +26,7 @@ import sys
 import cv2
 import numpy as np
 
-from common import FACE_MODEL, load_json, output_size, save_json, topic_boxes, utf8
+from common import FACE_MODEL, load_json, output_size, save_json, topic_boxes, topic_caption, utf8
 
 utf8()
 ap = argparse.ArgumentParser()
@@ -51,9 +51,12 @@ TOPIC = opt("clip_format", "standard") == "topic"
 if TOPIC:  # lay out the speaker's part only; the rest of the frame is the picture and the title band
     if FULL_H <= FULL_W:
         sys.exit("clip_format: topic needs orientation: vertical")
-    OUT_H = topic_boxes(FULL_W, FULL_H)[2][3]
+    TOP, OUT_H = topic_boxes(FULL_W, FULL_H)[2][1::2]
 PORTRAIT = OUT_H >= OUT_W
 FACE_Y = 0.27 if TOPIC else 0.42  # face height in the crop; higher in topic, to leave room for the captions
+if TOPIC:  # where the captions start, inside the speaker's part: the chin has to stay above it
+    _y, _half = topic_caption(FULL_W, FULL_H, float(opt("font_size", 108)))
+    CAPTION_TOP = _y - _half - TOP
 ANGLE = opt("angle_mode", "auto")
 ARRANGE = opt("multi_layout", "auto")
 MAX_PANELS = max(1, int(opt("max_panels", 4)))
@@ -254,7 +257,7 @@ def frozen(person):
 
 
 def clusters_in(region, idx):
-    """Group face detections across frames into people: [{cx, cy, size, seen, pts: [(frame, cx, cy, mouth, eyes)]}]."""
+    """Group face detections across frames into people: [{cx, cy, size, seen, pts: [(frame, cx, cy, mouth, eyes, size)]}]."""
     cl = []
     for i in idx:
         taken = set()  # two faces in the same frame are two people, however close
@@ -277,7 +280,7 @@ def clusters_in(region, idx):
             best["cy"] = (best["cy"] * n + cy) / (n + 1)
             best["size"] = (best["size"] * n + s) / (n + 1)
             best["seen"] = n + 1
-            best["pts"].append((i, cx, cy, mouth, eyes))
+            best["pts"].append((i, cx, cy, mouth, eyes, s))
     need = max(2, int(len(idx) * 0.25))
     cl = sorted([c for c in cl if c["seen"] >= need], key=lambda c: -c["size"])
     cl = [c for c in cl if not frozen(c)] or cl
@@ -297,7 +300,7 @@ def mouth_values(person):
         x0, y0 = max(x0, 0), max(y0, 0)
         return g[y0:y1, x0:x1].astype(np.int16)
 
-    for f, _, _, mouth, eyes in person.get("pts", []):
+    for f, _, _, mouth, eyes, _ in person.get("pts", []):
         g, gp = grays.get(f), grays.get(f - 3)
         if g is None or gp is None:
             continue
@@ -346,14 +349,15 @@ def only(person, f0, f1):
 
 def faces_out(panel, idx, a):
     """Faces visible in a panel, in output pixels: [[x, y, size], ...]. For a crop that follows someone, the crop
-    is placed where it is at each sampled frame."""
+    is placed where it is at each sampled frame. In the topic format, the main faces of every sampled frame, each
+    with its time: [x, y, size, seconds of the original video]."""
     bx, by, bw, bh = panel["box"]
     sw, sh = panel["src"][2], panel["src"][3]
     sc = min(bw / sw, bh / sh) if panel.get("mode") == "contain" else max(bw / sw, bh / sh)
     ox, oy = (bw - sw * sc) / 2, (bh - sh * sc) / 2
     track = panel.get("track")
     out, seen = [], set()
-    for i in sorted({idx[0], idx[len(idx) // 2], idx[-1]}):
+    for i in idx if TOPIC else sorted({idx[0], idx[len(idx) // 2], idx[-1]}):
         if track:
             t, ks = times[i] - times[a], [k[0] for k in track]
             sx = float(np.interp(t, ks, [k[1] for k in track]))
@@ -363,9 +367,14 @@ def faces_out(panel, idx, a):
         for cx, cy, size, _, _ in faces_in(i, (sx, sy, sx + sw, sy + sh), 0.04):
             x, y = bx + ox + (cx - sx) * sc, by + oy + (cy - sy) * sc
             k = (round(x / 40), round(y / 40))
-            if bx <= x <= bx + bw and by <= y <= by + bh and k not in seen:
+            if TOPIC:
+                out.append([round(x), round(y), round(size * sc), round(t_at(i), 3)])
+            elif bx <= x <= bx + bw and by <= y <= by + bh and k not in seen:
                 seen.add(k)
                 out.append([round(x), round(y), round(size * sc)])
+    if TOPIC and out:  # posters and people far behind don't count
+        big = float(np.median(sorted(f[2] for f in out)[-len(idx):]))
+        out = [f for f in out if f[2] >= big * 0.55]
     return out
 
 
@@ -404,14 +413,70 @@ def content_panel(region, aspect):
     return {"src": fit_rect(region, ((x0 + x1) / 2, (y0 + y1) / 2), aspect, 0.5), "mode": "cover"}
 
 
+HAIR, HAIR_MIN, CHIN = 0.82, 0.70, 0.50  # from the face's centre, in face sizes: top of the hair or cap, and the chin
+
+
+def topic_panel(region, person, box, a):
+    """clip_format: topic. The largest crop that keeps the whole head: hair and cap under the title band, chin above
+    the captions. The crop moves with the person when the head moves too much for one position."""
+    x0, y0, x1, y1 = region
+    rw, rh = x1 - x0, y1 - y0
+    aspect, line = box[2] / box[3], CAPTION_TOP / box[3]
+
+    def windows(v):
+        return np.lib.stride_tricks.sliding_window_view(np.pad(v, 4, mode="edge"), 9)  # 9 samples around each one
+
+    fr = np.array([p[0] for p in person["pts"]])
+    xs, ys, ss = (np.array([p[k] for p in person["pts"]], dtype=float) for k in (1, 2, 5))
+    smooth = lambda v: windows(v).mean(axis=1)
+    cx, cy, size = smooth(xs), smooth(ys), smooth(ss)
+    # the lowest chin and the highest hair around each moment, so the crop is already there when the head nods
+    chin = smooth(windows(ys + ss * CHIN).max(axis=1))
+    hair, hair_min = (smooth(windows(ys - ss * k).min(axis=1)) for k in (HAIR, HAIR_MIN))
+
+    def tops(h):
+        """Where the crop starts at each sample: hair first, then as low as the chin needs."""
+        best = np.minimum(hair, cy - h * FACE_Y)
+        return np.clip(np.maximum(best, np.minimum(chin - h * line, hair_min)), y0, y1 - h)
+
+    def bad(h, top):
+        """Share of the samples with the chin under the captions or the hair under the band."""
+        return float(np.mean((ys + ss * CHIN - top > h * line * 1.01) | (ys - ss * HAIR_MIN < top - rh * 0.005)))
+
+    most = min(rh, rw / aspect, max(person["size"] * 5, rh * 0.5))
+    # biggest crop first: a smaller one has to be clearly better
+    height, score = most, 9.0
+    for h in np.arange(most, min(most, rh * 0.6) - 1, -rh * 0.01):
+        b = bad(h, tops(h))
+        if b < score - 0.01:
+            height, score = h, b
+    top, width = tops(height), height * aspect
+
+    lo, hi = np.percentile(xs, [10, 90])  # ignore the odd misdetection
+    move_x = FOLLOW == "smooth" or hi - lo >= W * 0.06
+    still = float(np.clip(np.median(top), y0, y1 - height))
+    move_y = FOLLOW == "smooth" or bad(height, still) > score + 0.01
+    if FOLLOW == "fixed":
+        move_x = move_y = False
+    left = np.clip((cx if move_x else np.full(len(cx), person["cx"])) - width / 2, x0, x1 - width)
+    if not move_y:
+        top = np.full(len(top), still)
+    panel = {"src": [round(left[0]), round(top[0]), round(width), round(height)], "mode": "cover"}
+    if move_x or move_y:
+        keys, last = [], None
+        for f, x, y in zip(fr, left, top):
+            if last is None or f - last >= FPS * 0.25 or f == fr[-1]:
+                keys.append([round(times[int(f)] - times[a], 3), round(float(x), 1), round(float(y), 1)])
+                last = f
+        panel["track"] = keys
+    return panel
+
+
 def face_panel(region, person, aspect, tight):
     size = person["size"]
     rh = region[3] - region[1]
     height = None
-    if TOPIC:  # as much of the shot as still leaves the face at FACE_Y
-        below = (region[3] - person["cy"]) / (1 - FACE_Y)
-        height = min(rh, max(size * 5, rh * 0.5), max(below, size * 2.4, rh * 0.5))
-    elif tight:  # several people share one shot: head-and-shoulders crop per person
+    if tight:  # several people share one shot: head-and-shoulders crop per person
         height = max(size * 3.2, rh * 0.35)
     elif size < rh * 0.12:  # far away (stage, wide shot): zoom in a little
         height = max(size * 6, rh * 0.75)
@@ -526,7 +591,8 @@ def emit(a, b, items, kind, idx):
             p = face_panel(region, person, aspect, tight=True)
         else:  # person
             region, person = payload
-            p = face_panel(region, person, aspect, tight=False)
+            p = (topic_panel(region, person, box, a) if TOPIC and len(person["pts"]) >= 4 else
+                 face_panel(region, person, aspect, tight=False))
         p = tracked(p, box, a, idx)
         for k in ("_person", "_region", "_height"):
             p.pop(k, None)
@@ -659,15 +725,14 @@ for s in segments:
         for p, q in zip(merged[-1]["panels"], s["panels"])
     ):
         merged[-1]["end"] = s["end"]
-        merged[-1]["faces"] = (merged[-1].get("faces", []) + s.get("faces", []))[:12]
+        merged[-1]["faces"] = (merged[-1].get("faces", []) + s.get("faces", []))[:None if TOPIC else 12]
         continue
     merged.append(s)
 
 if TOPIC:
-    top = FULL_H - OUT_H
     for s in merged:
-        s["panels"] = [dict(p, box=[p["box"][0], p["box"][1] + top, *p["box"][2:]]) for p in s["panels"]]
-        s["faces"] = [[x, y + top, size] for x, y, size in s["faces"]]
+        s["panels"] = [dict(p, box=[p["box"][0], p["box"][1] + TOP, *p["box"][2:]]) for p in s["panels"]]
+        s["faces"] = [[f[0], f[1] + TOP, *f[2:]] for f in s["faces"]]
 
 save_json(A.out, {"source": {"path": A.video, "w": W, "h": H, "fps": FPS}, "out": {"w": FULL_W, "h": FULL_H},
                   "format": "topic" if TOPIC else "standard",

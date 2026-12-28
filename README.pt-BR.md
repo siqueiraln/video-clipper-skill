@@ -78,7 +78,7 @@ python scripts/render.py "$RUN/clip_1.json" --settings "$RUN/settings.json" --ou
 - O texto falado, com os tempos, fica em `$RUN/transcript.txt`.
 - Palavra errada na legenda (nome, gíria): `build_clip.py --list-words` mostra as palavras do trecho e um arquivo
   `.tokens.txt` corrige. O formato está em [`references/captions.md`](references/captions.md).
-- A imagem de cima é cortada em 1080x560. `--image-focus "50% 20%"` escolhe o pedaço que fica (horizontal, vertical).
+- A imagem de cima é cortada em 1080x460. `--image-focus "50% 20%"` escolhe o pedaço que fica (horizontal, vertical).
 - Antes de aprovar, veja a folha de conferência em `_data/checks/`, dentro da pasta de saída.
 
 Como escolher o momento, escrever o título e não mudar o sentido da fala:

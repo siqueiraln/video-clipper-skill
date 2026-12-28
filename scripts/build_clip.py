@@ -26,7 +26,8 @@ import shutil
 import sys
 from pathlib import Path
 
-from common import PUBLIC, TOPIC_SAFE, load_json, parse_time, save_json, topic_boxes, utf8
+from common import (PUBLIC, TOPIC_FONT, TOPIC_SAFE, load_json, parse_time, save_json, topic_boxes, topic_caption,
+                    utf8)
 
 WINDOW_SLACK = 0.05  # a word starting this much before the clip start still belongs to it
 FILLERS = {"um", "uh", "umm", "uhh", "uhm", "er", "erm", "ah", "hmm", "mm", "mhm"}
@@ -223,10 +224,7 @@ def paginate(toks, markers, s, start):
     return [p for p in out if p["endMs"] > 0]
 
 
-TOPIC_FONT = 84  # largest caption size in the topic format, px at 1080 wide
-
-
-def caption_y(panels, faces, s, out_w, out_h, topic=False):
+def caption_y(panels, faces, s, out_w, out_h):
     """caption_position: auto. Start from the default spot of a shot (the line between split views, or 80% down)
     and move to the first alternative that doesn't cover any of `faces`."""
     portrait = out_h > out_w
@@ -237,11 +235,6 @@ def caption_y(panels, faces, s, out_w, out_h, topic=False):
     half = float(s.get("font_size", 108) or 108) * scale * 0.6  # half a caption line (outline included)
     title_top = s.get("title", True) and s.get("title_position", "top") == "top"
     cands = [default, out_h * 0.8, out_h * 0.88, out_h * 0.66, out_h * (0.24 if title_top else 0.16)]
-
-    if topic:  # inside the speaker's part and above the app's description; a little lower only to clear a face
-        half = min(half, TOPIC_FONT * scale * 0.6)
-        low = out_h - TOPIC_SAFE["bottom"] * scale - half
-        cands = [low, low + 50 * scale, low + 100 * scale]
 
     def overlap(y):
         tot = 0.0
@@ -255,7 +248,25 @@ def caption_y(panels, faces, s, out_w, out_h, topic=False):
     return round(cands[best])
 
 
-def place_captions(pages, segs, s, out_w, out_h, fps, topic=False):
+def place_topic_captions(pages, segs, s, out_w, out_h, fps, start):
+    """The topic format has one spot for captions, right above the app's description: analyze_shots.py frames the
+    speaker to leave it free. Returns a warning, with its time, for every caption that still touches a face."""
+    y, half = topic_caption(out_w, out_h, float(s.get("font_size", 108) or 108))
+    slack, out = half * 0.2, []
+    for p in pages:
+        p["y"] = round(y)
+        t0, t1 = start + p["startMs"] / 1000, start + p["endMs"] / 1000
+        hit = [f for x in segs for f in x.get("faces", [])
+               if len(f) > 3 and t0 <= f[3] < t1 and f[1] + f[2] * 0.5 > y - half + slack
+               and f[1] - f[2] * 0.5 < y + half]
+        if len(hit) > 1:  # a single sample is detector noise
+            deep = max(f[1] + f[2] * 0.5 for f in hit) - (y - half)
+            out.append({"atMs": round((p["startMs"] + p["endMs"]) / 2), "text": " ".join(w["text"] for w in p["words"]),
+                        "problem": f"caption {deep:.0f} px over a chin"})
+    return out
+
+
+def place_captions(pages, segs, s, out_w, out_h, fps):
     """One height per caption, held while it's on screen, so a caption that runs across a camera cut doesn't jump.
     It starts from the default spot of the shot the caption mostly sits in and avoids the faces of every shot it
     touches."""
@@ -267,7 +278,7 @@ def place_captions(pages, segs, s, out_w, out_h, fps, topic=False):
             continue
         home = segs[max(over)[1]]
         faces = [f for _, i in over for f in segs[i].get("faces", [])]
-        p["y"] = caption_y(home["panels"], faces, s, out_w, out_h, topic)
+        p["y"] = caption_y(home["panels"], faces, s, out_w, out_h)
 
 
 def fade_of(s):
@@ -315,8 +326,9 @@ def style_of(s):
 
 
 def topic_of(s, image, focus, full, out_w, out_h):
-    picture, band, _ = topic_boxes(out_w, out_h)
+    picture, band, speaker = topic_boxes(out_w, out_h)
     return {"image": asset(image), "imageFocus": focus, "imageFull": full, "imageBox": picture, "bandBox": band,
+            "speakerBox": speaker,
             "bandBg": s.get("band_bg") or "#D0021B", "bandText": s.get("band_text") or "#FFFFFF", "safe": TOPIC_SAFE}
 
 
@@ -410,8 +422,11 @@ def main():
     toks, markers, bleeps = caption_words(words, start, end, a.captions, s, a.emphasis, language)
     pages = paginate(toks, markers, s, start)
     out_w, out_h = shots["out"]["w"], shots["out"]["h"]
-    if topic or s.get("caption_position", "auto") == "auto":
-        place_captions(pages, segs, s, out_w, out_h, fps, topic)
+    touching = []
+    if topic:
+        touching = place_topic_captions(pages, segs, s, out_w, out_h, fps, start)
+    elif s.get("caption_position", "auto") == "auto":
+        place_captions(pages, segs, s, out_w, out_h, fps)
     for x in segs:
         x.pop("faces", None)
     m = re.search(r"\d+", a.id)
@@ -427,10 +442,14 @@ def main():
         clip["topic"] = topic_of(s, a.image, a.image_focus, [
             [frame_at(parse_time(t)) for t in re.split(r"\s*-\s*(?=\d)", span.strip(), maxsplit=1)]
             for span in a.image_full], out_w, out_h)
+        clip["warnings"] = touching
         clip["style"].update(captionPosition="auto", fontSize=min(clip["style"]["fontSize"], TOPIC_FONT))
     save_json(a.out, clip)
     print(f"{a.id}: {dur / fps:.1f}s, {out_w}x{out_h}@{fps}, {len(segs)} shots, {len(pages)} caption groups"
           + (f", {len(bleeps)} bleeps" if bleeps else ""))
+    for w in touching:
+        print(f"warning: {start + w['atMs'] / 1000:.2f} \"{w['text']}\": {w['problem']}. Reframe that shot in the shots file",
+              file=sys.stderr)
     for p in pages[:6]:
         print(f"  {p['startMs'] / 1000:6.2f}  " + " ".join(w["text"] for w in p["words"]))
 

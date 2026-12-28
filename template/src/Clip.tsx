@@ -63,6 +63,7 @@ export type Topic = {
   imageFull?: [number, number][]; // frames where the picture fills the screen behind the band
   imageBox: Rect;
   bandBox: Rect;
+  speakerBox?: Rect; // its lower edge fades to black
   bandBg: string;
   bandText: string;
   safe: { top: number; left: number; right: number; bottom: number }; // covered by the app, px at 1080 wide
@@ -322,6 +323,7 @@ const TopicView: React.FC<{ data: ClipData; topic: Topic; scale: number; fontRea
   const full = (topic.imageFull ?? []).some(([a, b]) => frame >= a && frame < b);
   const [ix, iy, iw, ih] = full ? [0, 0, data.width, data.height] : topic.imageBox;
   const [bx, by, bw, bh] = topic.bandBox;
+  const speakerEnd = topic.speakerBox ? topic.speakerBox[1] + topic.speakerBox[3] : data.height;
   const family = `'${data.style.font}', 'Montserrat', 'Segoe UI Black', 'Arial Black', 'Helvetica Neue', Arial, sans-serif`;
   const { size, lines } = useMemo(
     () => fitTitle(data.title, family, bw - 96 * scale, bh - 32 * scale, scale),
@@ -330,6 +332,18 @@ const TopicView: React.FC<{ data: ClipData; topic: Topic; scale: number; fontRea
   const zoom = data.style.zoomOnStatic ? interpolate(frame, [0, data.durationInFrames], [1, 1.06], CLAMP) : 1;
   return (
     <>
+      {speakerEnd < data.height ? (
+        <div
+          style={{
+            position: "absolute",
+            left: 0,
+            top: speakerEnd - 160 * scale,
+            width: data.width,
+            height: 162 * scale,
+            background: "linear-gradient(to bottom, rgba(0,0,0,0), #000)",
+          }}
+        />
+      ) : null}
       <div style={{ position: "absolute", left: ix, top: iy, width: iw, height: ih, overflow: "hidden" }}>
         <Img
           src={staticFile(topic.image)}
@@ -556,7 +570,7 @@ export const Clip: React.FC<ClipProps> = ({ data }) => {
               panel={p}
               data={data}
               trim={data.startFrame + x.from}
-              push={s.zoomOnStatic && x.panels.length === 1 && !p.track && p.mode !== "contain"}
+              push={s.zoomOnStatic && !data.topic && x.panels.length === 1 && !p.track && p.mode !== "contain"}
               length={x.to - x.from}
             />
           ))}
