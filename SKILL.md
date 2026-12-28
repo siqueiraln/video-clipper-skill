@@ -144,7 +144,9 @@ If a shot is framed wrong (a face missed, a meme mistaken for a webcam), edit th
 `references/layouts.md` explains every layout and how to fix common misreads.
 
 With `clip_format: topic`, also get a picture of the clip's subject (who or what the title is about) and pass it in the
-next step with `--image`. Use one the user gave you or has the right to use, or a frame of the video itself.
+next step with `--image`. Use one the user gave you or has the right to use, or a frame of the video itself. For a picture that isn't the user's or
+from the video, find out the author, the license and the page it came from, or ask the user, before using it; keep the
+three in `RUN/profile.md`. No license that allows it, no picture. The credit goes in the post text (step 8).
 
 ## 6. Captions
 
@@ -204,6 +206,8 @@ post text for every platform in `post_platforms`. Every clip gets the full set a
 - **search tags**: keywords people actually type
 - a **pinned comment** that starts a conversation. The owner posts and pins it by hand: the API can't pin comments
 - a **suggested posting time**
+- with a subject picture (`--image`) by someone else: **its credit**, in the caption of every app: "Photo: <author>,
+  <license>" and "cropped" in the caption's language. Creative Commons BY licenses require it
 - a caption for every other app in `post_platforms` (by default an **Instagram Reels caption**), each written for
   that app (see `references/youtube.md`)
 
