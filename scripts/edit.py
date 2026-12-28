@@ -125,7 +125,7 @@ class Timeline:
             over = [(min(e, p["b"]) - max(w["t"], p["a"]), -i) for i, p in enumerate(self.pieces)]
             best, i = max(over)
             p = self.pieces[-i]
-            if best <= 0:
+            if best <= 0.3 * (e - w["t"]):  # only a sliver of it, or nothing, is heard
                 later = [q for q in self.pieces if 0 <= q["a"] - w["t"] < 2]
                 before = any(0 <= w["t"] - q["b"] < 2 for q in self.pieces)
                 if not (later and before):
