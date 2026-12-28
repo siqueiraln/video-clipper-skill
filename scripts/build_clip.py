@@ -32,6 +32,10 @@ WINDOW_SLACK = 0.05  # a word starting this much before the clip start still bel
 FILLERS = {"um", "uh", "umm", "uhh", "uhm", "er", "erm", "ah", "hmm", "mm", "mhm"}
 # "um" is a filler in English and the word "a / one" in Portuguese
 FILLERS_BY_LANGUAGE = {"pt": {"hum", "hmm", "hm", "ãh", "ahn", "ãhn", "uh", "uhh", "uhm", "éé", "ééé"}}
+# in these languages only a repeated linking word is a stutter ("eu eu", "que que"); "já já", "muito muito" and
+# "10 10" are said on purpose. Any other language drops every repeated word.
+STUTTERS_BY_LANGUAGE = {"pt": {"eu", "que", "de", "e", "o", "a", "os", "as", "um", "uma", "do", "da", "no", "na", "em",
+                               "com", "pra", "para", "por", "se", "é", "ele", "ela", "você", "mas"}}
 MARKERS = {"हंसी": "laughs", "संगीत": "music", "तालियां": "applause", "हँसी": "laughs"}
 SCHEMES = {"fire": "#FF2D2D", "gold": "#FFD60A", "neon": "#39FF14", "ice": "#4CC9F0", "mono": "#FFFFFF"}
 
@@ -102,7 +106,8 @@ def asset(path):
 
 
 def caption_words(words, start, end, captions, s, emphasis, language=""):
-    fillers = FILLERS_BY_LANGUAGE.get((language or "").lower().split("-")[0], FILLERS)
+    code = (language or "").lower().split("-")[0]
+    fillers, stutters = FILLERS_BY_LANGUAGE.get(code, FILLERS), STUTTERS_BY_LANGUAGE.get(code)
     window = [w for w in words if start - WINDOW_SLACK <= w["t"] < end]
     spoken = spoken_in(words, start, end)
     toks = []
@@ -138,10 +143,10 @@ def caption_words(words, start, end, captions, s, emphasis, language=""):
         prev = None
         for w in spoken:
             b = bare(w["w"])
-            if s.get("remove_fillers", True) and (b in fillers or (prev is not None and b and b == prev)):
-                prev = None if w["w"][-1:] in ",.!?" else b
+            repeated = b and b == prev and (stutters is None or b in stutters)
+            prev = None if stutters is not None and w["w"][-1:] in ",.!?" else b  # "é, é" is said on purpose
+            if s.get("remove_fillers", True) and (b in fillers or repeated):
                 continue
-            prev = None if w["w"][-1:] in ",.!?" else b  # "não, não" is said on purpose; "eu eu" is a stutter
             toks.append({"t": w["t"], "e": w["e"], "w": w["w"], "emph": False})
     if toks and toks[0]["w"][:1].islower():  # a clip often starts mid-sentence in the source
         toks[0]["w"] = toks[0]["w"][0].upper() + toks[0]["w"][1:]
