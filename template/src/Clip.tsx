@@ -82,6 +82,8 @@ export type Topic = {
   speakerBox?: Rect; // its lower edge fades to black
   bandBg: string;
   bandText: string;
+  bandHighlight?: string;
+  titleMarks?: boolean[]; // which words of the title are highlighted
   safe: { top: number; left: number; right: number; bottom: number }; // covered by the app, px at 1080 wide
 };
 
@@ -435,9 +437,20 @@ const TopicView: React.FC<{ data: ClipData; topic: Topic; scale: number; fontRea
           whiteSpace: "nowrap",
         }}
       >
-        {lines.map((l, i) => (
-          <div key={i}>{l}</div>
-        ))}
+        {lines.map((l, i) => {
+          if (!topic.titleMarks) return <div key={i}>{l}</div>;
+          const before = lines.slice(0, i).reduce((n, x) => n + x.split(" ").length, 0);
+          return (
+            <div key={i}>
+              {l.split(" ").map((w, j) => (
+                <span key={j} style={topic.titleMarks?.[before + j] ? { color: topic.bandHighlight } : undefined}>
+                  {j ? " " : ""}
+                  {w}
+                </span>
+              ))}
+            </div>
+          );
+        })}
       </div>
     </>
   );

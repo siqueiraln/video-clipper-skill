@@ -488,7 +488,8 @@ def main():
     if topic:
         clip["topic"] = topic_of(s, a.image, a.image_focus, full, out_w, out_h)
         if cut:
-            clip["topic"].update(images=pictures, zooms=zoom)
+            clip["topic"].update(images=pictures, zooms=zoom, titleMarks=edit.highlighted(plan, a.title),
+                                 bandHighlight=s.get("band_highlight") or "#FFD60A")
         clip["warnings"] = touching
         if cut:
             clip["parts"] = [[p["first"], p["n"]] for p in cut.pieces]  # source frame, length in frames

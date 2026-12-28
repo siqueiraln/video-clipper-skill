@@ -10,6 +10,7 @@ module works out where it lands in the finished clip.
             top = above the title band; full = fills the screen behind the band. No "file" = the clip's --image
   "zooms":  [{"start": 70.2, "end": 71.4, "scale": 1.2}]   quick zoom on the speaker's face, held, then back. It is made
             smaller when the head wouldn't fit between the band and the captions
+  "highlight": ["words of the title", ...]   shown in the band_highlight colour
 A relative "file" is looked for next to the edit file.
 """
 import math
@@ -22,7 +23,7 @@ import numpy as np
 
 from common import need, parse_time
 
-KEYS = {"parts", "pauses", "images", "zooms"}
+KEYS = {"parts", "pauses", "images", "zooms", "highlight"}
 ZOOM_KEYS = {"start": None, "end": None, "scale": None}
 ZOOM_IN, ZOOM_OUT = 4, 7  # frames at 30 fps
 HAIR, CHIN = 0.80, 0.50  # from the face's centre, in face sizes (see analyze_shots.py)
@@ -165,6 +166,21 @@ def images(data, cut, asset, base, base_focus):
                         "focus": x.get("focus") or ("50% 50%" if x.get("file") else base_focus),
                         "move": x.get("move", "in"), "change": x.get("change", "cut")})
     return out
+
+
+def highlighted(data, title):
+    """For each word of the title, whether it is highlighted."""
+    plain = lambda t: [re.sub(r"[^\w%$]+", "", w.lower()) for w in t.split()]
+    words = plain(title)
+    marks = [False] * len(words)
+    for phrase in data.get("highlight") or []:
+        p = plain(phrase)
+        at = [i for i in range(len(words) - len(p) + 1) if p and words[i:i + len(p)] == p]
+        if not at:
+            sys.exit(f"edit file: \"{phrase}\" is not in the title")
+        for i in at:
+            marks[i:i + len(p)] = [True] * len(p)
+    return marks
 
 
 def zooms(data, cut, segs, box, caption_top, start):
