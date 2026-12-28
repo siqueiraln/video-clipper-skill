@@ -747,6 +747,9 @@ export const Clip: React.FC<ClipProps> = ({ data }) => {
     if (s.titlePosition === "split" && seam !== null) return seam - s.fontSize * scale * 1.15;
     return data.height * 0.075;
   })();
+  // The mark never moves. Captions that dodge faces do, so it goes under the lowest of them; in a topic clip they all share one spot.
+  const captionYs = data.pages.flatMap((p) => (p.y === undefined ? [] : [p.y]));
+  const markY = captionYs.length ? (data.topic ? captionYs[0] : Math.max(...captionYs)) : capY;
   const fadeF = Math.round((s.fadeMs / 1000) * fps);
   const endFrames = Math.round(fps * 1.5);
 
@@ -783,7 +786,7 @@ export const Clip: React.FC<ClipProps> = ({ data }) => {
       {data.topic ? <TopicView data={data} topic={data.topic} scale={scale} fontReady={fontReady} /> : null}
       {s.titleShow && !data.topic ? <Title data={data} y={titleY} scale={scale} /> : null}
       {s.watermarkText?.text ? (
-        <WatermarkText data={data} captionY={(data.topic && data.pages.find((p) => p.y !== undefined)?.y) || capY} scale={scale} />
+        <WatermarkText data={data} captionY={markY} scale={scale} />
       ) : null}
       <Captions data={data} y={capY} scale={scale} />
       {s.watermark ? <Watermark src={s.watermark} position={s.watermarkPosition} scale={scale} safe={data.topic?.safe} /> : null}
