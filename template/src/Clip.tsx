@@ -680,7 +680,7 @@ export const Clip: React.FC<ClipProps> = ({ data }) => {
               at={x.from}
             />
           ))}
-          <Seams panels={x.panels} px={s.seamPx * scale} color={s.seamColor} />
+          <Seams panels={x.panels} px={data.topic?.bottom === "blur" ? 0 : s.seamPx * scale} color={s.seamColor} />
         </Sequence>
       ))}
       {data.src && !data.parts ? (
