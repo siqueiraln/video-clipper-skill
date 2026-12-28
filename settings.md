@@ -151,6 +151,11 @@ title_duration: full          # full = whole clip | intro = first 3 seconds only
 watermark: off                # off | full path to a PNG logo, anywhere on the computer. Best set in
                               # settings.local.md, so the logo never enters this repository
 watermark_position: top_right # top_left | top_right | bottom_left | bottom_right
+watermark_text: off           # off | a short text such as "@yourchannel" (in quotes), faint and centred for the whole clip,
+                              # so a copy of the clip can't lose it to a crop. It works with or without the logo
+watermark_text_opacity: 22    # in %. It keeps a soft dark edge, to be readable on light and dark shots
+watermark_text_size: 40       # px at 1080 wide
+watermark_text_position: below_captions   # below_captions | middle | bottom, always centred
 progress_bar: off             # on = thin bar along the bottom showing time left
 end_card: off                 # off | text shown for the last 1.5 s, e.g. "Full video on my channel"
 

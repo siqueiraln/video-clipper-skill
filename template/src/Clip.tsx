@@ -46,6 +46,7 @@ export type ClipStyle = {
   titleText: string;
   watermark: string | null;
   watermarkPosition: "top_left" | "top_right" | "bottom_left" | "bottom_right";
+  watermarkText?: { text: string; position: "below_captions" | "middle" | "bottom"; opacity: number; size: number };
   progressBar: boolean;
   endCard: string | null;
   zoomOnStatic: boolean;
@@ -603,6 +604,41 @@ const Watermark: React.FC<{
   return <Img src={staticFile(src)} style={{ position: "absolute", width: 150 * scale, opacity: 0.85, ...pos }} />;
 };
 
+// The channel's name, faint and always in the same place. White with a soft dark edge: it reads on any shot.
+const WatermarkText: React.FC<{ data: ClipData; captionY: number; scale: number }> = ({ data, captionY, scale }) => {
+  const m = data.style.watermarkText!;
+  const size = m.size * scale;
+  const line = data.style.captionStyle === "line" ? 0.6 : data.style.captionStyle === "pop" ? 1.2 : 1;
+  const y = { below_captions: captionY + data.style.fontSize * scale * line * 0.6 + size * 0.75, middle: data.height / 2, bottom: data.height * 0.94 }[
+    m.position
+  ];
+  return (
+    <div
+      style={{
+        position: "absolute",
+        left: 0,
+        right: 0,
+        top: y,
+        transform: "translateY(-50%)",
+        textAlign: "center",
+        whiteSpace: "nowrap",
+        opacity: m.opacity,
+        color: "#fff",
+        fontFamily: `'${data.style.font}', 'Montserrat', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif`,
+        fontWeight: 900,
+        fontSize: size,
+        lineHeight: 1,
+        letterSpacing: size * 0.02,
+        WebkitTextStroke: `${Math.max(1.5, size * 0.08)}px rgba(0,0,0,0.85)`,
+        paintOrder: "stroke fill",
+        textShadow: `0 0 ${size * 0.15}px #000`,
+      }}
+    >
+      {m.text}
+    </div>
+  );
+};
+
 const ProgressBar: React.FC<{ color: string; scale: number }> = ({ color, scale }) => {
   const frame = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
@@ -702,6 +738,9 @@ export const Clip: React.FC<ClipProps> = ({ data }) => {
       {s.music ? <Audio src={staticFile(s.music)} volume={s.musicVolume} loop /> : null}
       {data.topic ? <TopicView data={data} topic={data.topic} scale={scale} fontReady={fontReady} /> : null}
       {s.titleShow && !data.topic ? <Title data={data} y={titleY} scale={scale} /> : null}
+      {s.watermarkText?.text ? (
+        <WatermarkText data={data} captionY={(data.topic && data.pages.find((p) => p.y !== undefined)?.y) || capY} scale={scale} />
+      ) : null}
       <Captions data={data} y={capY} scale={scale} />
       {s.watermark ? <Watermark src={s.watermark} position={s.watermarkPosition} scale={scale} safe={data.topic?.safe} /> : null}
       {s.progressBar ? <ProgressBar color={s.activeColor} scale={scale} /> : null}

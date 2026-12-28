@@ -290,6 +290,18 @@ def fade_of(s):
     return float(v or 0)
 
 
+def text_mark(s):
+    text = s.get("watermark_text")
+    if not isinstance(text, str) or not text.strip():
+        return {}
+    place = s.get("watermark_text_position", "below_captions")
+    if place not in ("below_captions", "middle", "bottom"):
+        sys.exit(f"watermark_text_position: {place} is not below_captions, middle or bottom")
+    return {"watermarkText": {"text": text.strip(), "position": place,
+                              "opacity": min(max(float(s.get("watermark_text_opacity", 22)), 0), 100) / 100,
+                              "size": float(s.get("watermark_text_size", 40))}}
+
+
 def style_of(s):
     scheme = s.get("color_scheme", "fire")
     custom = s.get("custom_colors") or {}
@@ -314,6 +326,7 @@ def style_of(s):
         "titleBg": custom.get("title_bg", "#FFFFFF"), "titleText": custom.get("title_text", "#111111"),
         "watermark": asset(s.get("watermark"), "watermark"),
         "watermarkPosition": s.get("watermark_position", "top_right"),
+        **text_mark(s),
         "progressBar": bool(s.get("progress_bar", False)),
         "endCard": s.get("end_card") if isinstance(s.get("end_card"), str) and s.get("end_card") else None,
         "zoomOnStatic": bool(s.get("zoom_on_static", True)),
