@@ -259,6 +259,24 @@ def zoomed(segs, zs, fps, start):
         g["faces"] = moved
 
 
+def pace(clip, joints):
+    """How often the picture changes: camera cuts, joints, pictures coming and going, zooms in and out."""
+    fps, t = clip["fps"], clip.get("topic") or {}
+    at = {g["from"] for g in clip["segments"][1:]} | set(joints)
+    for p in (t.get("images") or []) + [{"from": a, "to": b, "full": True} for a, b in t.get("imageFull") or []]:
+        at |= {p["from"], p["to"]}
+    for z in t.get("zooms") or []:
+        at |= ({z["from"]} if z["in"] else set()) | ({z["to"]} if z["out"] else set())
+    found = []
+    for f in sorted(x for x in at if 0 < x < clip["durationInFrames"]):
+        if not found or f - found[-1] >= 0.3 * fps:  # two things at once are one change
+            found.append(f)
+    edges = [0, *found, clip["durationInFrames"]]
+    still = max(((b - a) / fps, a / fps) for a, b in zip(edges, edges[1:]))
+    rate = len(found) / (clip["durationInFrames"] / fps / 60)
+    return f"{len(found)} picture changes, {rate:.0f} a minute; longest without one: {still[0]:.1f}s, from {still[1]:.1f}s"
+
+
 def load(path, data, start, end, video, offset, fps):
     """(edit, timeline) from the parsed edit file."""
     for k in data:

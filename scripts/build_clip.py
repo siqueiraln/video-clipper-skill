@@ -503,6 +503,8 @@ def main():
     for w in touching:
         print(f"warning: {'clip ' if cut else ''}{(0 if cut else start) + w['atMs'] / 1000:.2f} \"{w['text']}\": {w['problem']}. Reframe that shot in the shots file",
               file=sys.stderr)
+    if topic:
+        print("  " + edit.pace(clip, [p["at"] for p in cut.pieces[1:]] if cut else []))
     if cut:
         print(f"  {len(cut.pieces)} parts, {end - start - dur / fps:.1f}s cut. It now says (/ = a joint):")
         said, joints = [], [p["at"] / fps for p in cut.pieces[1:]]
