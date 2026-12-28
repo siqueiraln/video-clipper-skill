@@ -350,7 +350,7 @@ def main():
     ap.add_argument("--out")
     ap.add_argument("--image", help="clip_format: topic - picture of the subject, shown above the title band")
     ap.add_argument("--image-focus", default="50% 30%", help="which part of the picture to keep: \"x%% y%%\"")
-    ap.add_argument("--edit", help="clip_format: topic - JSON file with the order of the parts and the pauses to cut "
+    ap.add_argument("--edit", help="clip_format: topic - JSON file with the parts to play, pauses to cut and pictures "
                                    "(references/editing.md)")
     ap.add_argument("--image-full", action="append", default=[], metavar="START-END",
                     help="the picture fills the screen behind the band for this stretch (times of the original video)")
@@ -395,7 +395,7 @@ def main():
     if a.edit:
         if not topic:
             sys.exit("--edit works with clip_format: topic")
-        _, cut = edit.load(a.edit, load_json(a.edit), start, end, src_path, offset, fps)
+        plan, cut = edit.load(a.edit, load_json(a.edit), start, end, src_path, offset, fps)
         dur = cut.frames
 
     def segment(x, f0, f1, shift=0):
@@ -475,9 +475,12 @@ def main():
         "meta": {"start": start, "end": end},
     }
     if topic:
+        frames_of = lambda span: cut.spans(*edit.span(span)) if cut else [
+            [frame_at(parse_time(t)) for t in re.split(r"\s*-\s*(?=\d)", span.strip(), maxsplit=1)]]
         clip["topic"] = topic_of(s, a.image, a.image_focus, [
-            [frame_at(parse_time(t)) for t in re.split(r"\s*-\s*(?=\d)", span.strip(), maxsplit=1)]
-            for span in a.image_full], out_w, out_h)
+            f for span in a.image_full for f in frames_of(span)], out_w, out_h)
+        if cut:
+            clip["topic"]["images"] = edit.images(plan, cut, asset, clip["topic"]["image"], a.image_focus)
         clip["warnings"] = touching
         if cut:
             clip["parts"] = [[p["first"], p["n"]] for p in cut.pieces]  # source frame, length in frames

@@ -58,10 +58,21 @@ export type ClipStyle = {
 };
 
 // clip_format: topic. The segments' panels already sit in the speaker's part of the frame.
+type Picture = {
+  from: number;
+  to: number;
+  src: string;
+  full: boolean; // fills the screen behind the band, instead of the space above it
+  focus: string;
+  move: "in" | "out" | "left" | "right" | "none";
+  change: "cut" | "fast";
+};
+
 export type Topic = {
   image: string;
   imageFocus: string;
   imageFull?: [number, number][]; // frames where the picture fills the screen behind the band
+  images?: Picture[]; // more pictures along the clip, over the main one
   imageBox: Rect;
   bandBox: Rect;
   speakerBox?: Rect; // its lower edge fades to black
@@ -315,6 +326,31 @@ const fitTitle = (text: string, family: string, maxW: number, maxH: number, scal
   }
 };
 
+// A picture that drifts slowly while it is up. change "fast": it lands in 4 frames instead of on one.
+const MovingPicture: React.FC<{ picture: Picture; box: Rect }> = ({ picture, box }) => {
+  const frame = useCurrentFrame() - picture.from;
+  const [x, y, w, h] = box;
+  const t = interpolate(frame, [0, Math.max(picture.to - picture.from, 1)], [0, 1], CLAMP);
+  const land = picture.change === "fast" ? interpolate(frame, [0, 4], [0, 1], CLAMP) : 1;
+  const zoom = { in: 1.02 + 0.1 * t, out: 1.12 - 0.1 * t, left: 1.1, right: 1.1, none: 1 }[picture.move];
+  const shift = picture.move === "left" ? 4 - 8 * t : picture.move === "right" ? 8 * t - 4 : 0; // % of the width
+  return (
+    <div style={{ position: "absolute", left: x, top: y, width: w, height: h, overflow: "hidden", opacity: 0.25 + 0.75 * land }}>
+      <Img
+        src={staticFile(picture.src)}
+        style={{
+          width: "100%",
+          height: "100%",
+          objectFit: "cover",
+          objectPosition: picture.focus,
+          transform: `translateX(${shift}%) scale(${zoom * (1.12 - 0.12 * land)})`,
+          transformOrigin: shift === 0 && picture.move !== "left" && picture.move !== "right" ? picture.focus : "50% 50%",
+        }}
+      />
+    </div>
+  );
+};
+
 const TopicView: React.FC<{ data: ClipData; topic: Topic; scale: number; fontReady: boolean }> = ({
   data,
   topic,
@@ -359,6 +395,11 @@ const TopicView: React.FC<{ data: ClipData; topic: Topic; scale: number; fontRea
           }}
         />
       </div>
+      {(topic.images ?? [])
+        .filter((p) => frame >= p.from && frame < p.to)
+        .map((p, i) => (
+          <MovingPicture key={`${p.src}-${p.from}-${i}`} picture={p} box={p.full ? [0, 0, data.width, data.height] : topic.imageBox} />
+        ))}
       <div
         style={{
           position: "absolute",

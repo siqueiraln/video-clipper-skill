@@ -5,6 +5,9 @@ module works out where it lands in the finished clip.
 
   "parts":  ["52.1-56.2", "50.6-52.1", "56.2-105.9"]   played in this order (default: --start to --end, whole)
   "pauses": {"longer_than": 0.5, "leave": 0.15, "keep": ["99.7-101.2"]}   silences to shorten, and the ones to keep
+  "images": [{"file": "a.jpg", "start": 60.1, "end": 62.4, "where": "top" | "full", "focus": "50% 30%",
+              "move": "in" | "out" | "left" | "right" | "none", "change": "cut" | "fast"}]
+            top = above the title band; full = fills the screen behind the band. No "file" = the clip's --image
 """
 import math
 import re
@@ -15,7 +18,9 @@ import numpy as np
 
 from common import need, parse_time
 
-KEYS = {"parts", "pauses"}
+KEYS = {"parts", "pauses", "images"}
+IMAGE_KEYS = {"file": None, "start": None, "end": None, "where": ("top", "full"), "focus": None,
+              "move": ("in", "out", "left", "right", "none"), "change": ("cut", "fast")}
 RATE = 16000
 
 
@@ -127,6 +132,32 @@ class Timeline:
             last = piece
             res.append(w)
         return res
+
+
+def check(item, keys, what):
+    """Stop on a misspelled key or value: it would otherwise be ignored in silence."""
+    for k, v in item.items():
+        if k not in keys:
+            sys.exit(f"edit file: unknown key '{k}' in {what} {item}")
+        if keys[k] and v not in keys[k]:
+            sys.exit(f"edit file: {k} must be one of {', '.join(keys[k])} in {what} {item}")
+
+
+def images(data, cut, asset, base, base_focus):
+    """The pictures of the edit on the clip's frames."""
+    out = []
+    for x in data.get("images") or []:
+        check(x, IMAGE_KEYS, "images")
+        a, b = span([x.get("start", 0), x.get("end", 0)])
+        found = cut.spans(a, b)
+        if not found:
+            print(f"warning: the picture at {a:.2f}-{b:.2f} falls in a part that doesn't play", file=sys.stderr)
+        src = asset(x["file"], "images") if x.get("file") else base
+        for f0, f1 in found:
+            out.append({"from": f0, "to": f1, "src": src, "full": x.get("where", "top") == "full",
+                        "focus": x.get("focus") or ("50% 50%" if x.get("file") else base_focus),
+                        "move": x.get("move", "in"), "change": x.get("change", "cut")})
+    return out
 
 
 def load(path, data, start, end, video, offset, fps):
