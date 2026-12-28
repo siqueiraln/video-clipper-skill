@@ -256,6 +256,14 @@ def place_captions(pages, segs, s, out_w, out_h, fps, topic=False):
         p["y"] = caption_y(home["panels"], faces, s, out_w, out_h, topic)
 
 
+def fade_of(s):
+    """fade_ms. `auto` is short in the topic format: clips start and end on a word, and a long fade swallows it."""
+    v = s.get("fade_ms", "auto")
+    if v in (None, "", "auto"):
+        return 40.0 if s.get("clip_format") == "topic" else 250.0
+    return float(v or 0)
+
+
 def style_of(s):
     scheme = s.get("color_scheme", "fire")
     custom = s.get("custom_colors") or {}
@@ -286,7 +294,7 @@ def style_of(s):
         "seamPx": float(s.get("seam_px", 8) or 0),
         "seamColor": s.get("seam_color", "#000000"),
         "backgroundFill": s.get("background_fill", "blur"),
-        "fadeMs": float(s.get("fade_ms", 250) or 0),
+        "fadeMs": fade_of(s),
         "music": asset(s.get("background_music")),
         "musicVolume": float(s.get("music_volume", 0.08) or 0.08),
     }
