@@ -89,6 +89,17 @@ def spoken_in(words, start, end):
     return [w for w in words if start - WINDOW_SLACK <= w["t"] < end and not w.get("m")]
 
 
+def cut_words(words, start, end):
+    """A warning for each end of the clip that falls inside a word."""
+    out = []
+    for name, x in (("--start", start), ("--end", end)):
+        for w in words:
+            if not w.get("m") and w["t"] + 0.03 < x < w["e"] - 0.03:
+                out.append(f"{name} {x:.2f} cuts the word \"{w['w']}\" ({w['t']:.2f}-{w['e']:.2f}): move it, or fix the "
+                           "word's time in words.json if the sound is really somewhere else")
+    return out
+
+
 def asset(path):
     """Copy a file the clip uses (logo, music) under the workspace's public/ folder."""
     if not path or path is True:
@@ -388,6 +399,8 @@ def main():
     for x, y in zip(segs, segs[1:]):
         y["from"] = x["to"]
 
+    for warning in cut_words(words, start, end):
+        print(f"warning: {warning}", file=sys.stderr)
     language = transcript.get("language")  # empty for a subtitle file with no language in its name
     if not language and s.get("spoken_language") not in (None, "", "auto"):
         language = str(s["spoken_language"])
