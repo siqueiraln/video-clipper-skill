@@ -145,7 +145,7 @@ class Timeline:
         of it; one that falls in a shortened pause starts with the next part."""
         out = []
         for k, w in enumerate(toks):
-            e = w.get("e", w["t"] + 0.2)
+            e = max(w.get("e", w["t"] + 0.2), w["t"] + 0.01)  # a word can come with no length at all
             over = [(min(e, p["b"]) - max(w["t"], p["a"]), -i) for i, p in enumerate(self.pieces)]
             best, i = max(over)
             p = self.pieces[-i]
