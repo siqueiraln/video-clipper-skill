@@ -100,11 +100,14 @@ def cut_words(words, start, end):
     return out
 
 
-def asset(path):
-    """Copy a file the clip uses (logo, music) under the workspace's public/ folder."""
-    if not path or path is True:
+def asset(path, required=None):
+    """Copy a file the clip uses (logo, music) under the workspace's public/ folder. `required` names the setting that
+    asked for it: a missing file then stops the run."""
+    if not path or path is True or str(path).strip().lower() in ("off", "none", "auto"):
         return None
     src = Path(str(path)).expanduser()
+    if required and not src.is_file():
+        sys.exit(f"{required}: {src} not found. Fix the path or set it to off.")
     if not src.exists():
         print(f"warning: {src} not found, skipping", file=sys.stderr)
         return None
@@ -297,7 +300,7 @@ def style_of(s):
         "titlePosition": title_pos if title_pos in ("top", "split", "bottom") else "top",
         "titleDuration": s.get("title_duration", "full"),
         "titleBg": custom.get("title_bg", "#FFFFFF"), "titleText": custom.get("title_text", "#111111"),
-        "watermark": asset(s.get("watermark")),
+        "watermark": asset(s.get("watermark"), "watermark"),
         "watermarkPosition": s.get("watermark_position", "top_right"),
         "progressBar": bool(s.get("progress_bar", False)),
         "endCard": s.get("end_card") if isinstance(s.get("end_card"), str) and s.get("end_card") else None,
