@@ -340,10 +340,27 @@ def style_of(s):
     }
 
 
+def picture_box(s, w, h):
+    """topic_layout: full. Where the pictures come up: the wide strip, or a box of the shape in picture_aspect."""
+    shape = str(s.get("picture_aspect", "auto") or "auto")
+    if shape == "auto":
+        return topic_boxes(w, h, True)[0]
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*[:/]\s*(\d+(?:\.\d+)?)", shape)
+    if not m or not float(m.group(1)) or not float(m.group(2)):
+        sys.exit(f"picture_aspect: {shape} is not auto or a shape such as \"1:1\"")
+    bw = w * float(s.get("picture_width", 100)) / 100
+    bh = bw * float(m.group(2)) / float(m.group(1))
+    return [round((w - bw) / 2), round(h * float(s.get("picture_center", 50)) / 100 - bh / 2), round(bw), round(bh)]
+
+
 def topic_of(s, image, focus, full, out_w, out_h):
     whole = s.get("topic_layout") == "full"
     picture, band, speaker = topic_boxes(out_w, out_h, whole)
-    return {**({"layout": "full"} if whole else {}), "image": asset(image), "imageFocus": focus, "imageFull": full, "imageBox": picture, "bandBox": band,
+    grow = float(s.get("picture_grow", 0) or 0) / 100 if whole else 0
+    if whole:
+        picture = picture_box(s, out_w, out_h)
+    return {**({"layout": "full"} if whole else {}), **({"imageGrow": grow} if grow else {}),
+            **({"noTitle": True} if whole and not s.get("title", True) else {}), "image": asset(image), "imageFocus": focus, "imageFull": full, "imageBox": picture, "bandBox": band,
             "speakerBox": speaker,
             **({"bottom": "blur"} if s.get("speaker_bottom") == "blur" else {}),
             "bandBg": s.get("band_bg") or "#D0021B", "bandText": s.get("band_text") or "#FFFFFF", "safe": dict(TOPIC_SAFE, left=120, right=120) if whole else TOPIC_SAFE}  # whole: captions in the middle
@@ -493,7 +510,7 @@ def main():
             y, half = topic_caption(out_w, out_h, float(s.get("font_size", 108) or 108), whole)
             zoom = edit.zooms(plan, cut, segs, topic_boxes(out_w, out_h, whole)[2], y - half, start)
             edit.zoomed(segs, zoom, fps, start)
-            if whole:
+            if whole and str(s.get("picture_aspect", "auto")) == "auto":
                 edit.eyes_covered(pictures, segs, topic_boxes(out_w, out_h, whole)[0][1], fps, start)
             hidden = full + [[p["from"], p["to"]] for p in pictures if p["full"]]
             for x in segs:  # no face to cover while a picture fills the screen

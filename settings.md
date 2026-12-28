@@ -66,6 +66,12 @@ clip_format: standard         # standard = the video fills the frame, laid out b
 topic_layout: band            # clip_format: topic. band = as above | full = the speaker fills the screen the whole time,
                               # the title band shows for 3 seconds, and the pictures of the edit file (`--edit`) come up
                               # in one fixed full-width strip under the eyes, above the captions. No --image needed
+picture_aspect: auto          # topic_layout: full, the shape of the pictures: auto = the wide strip | "1:1" | "4:5" | "3:2"...
+                              # With a shape of your own the picture may cover the face; keep it short
+picture_width: 100            # with picture_aspect: % of the screen's width
+picture_center: 50            # with picture_aspect: where its middle is, in % of the screen's height
+picture_grow: 0               # topic_layout: full, how much the whole picture, frame included, grows while it is up, in %
+                              # (0 = the frame stays still and the picture drifts inside it)
 band_bg: "#D0021B"            # colour of the title band (clip_format: topic)
 band_text: "#FFFFFF"          # colour of the title in the band
 band_highlight: "#FFD60A"     # colour of the title words marked in the edit file (references/editing.md)

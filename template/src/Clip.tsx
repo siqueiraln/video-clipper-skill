@@ -81,6 +81,8 @@ export type Topic = {
   zooms?: Zoom[];
   images?: Picture[]; // more pictures along the clip, over the main one
   imageBox: Rect;
+  imageGrow?: number; // the whole picture, frame included, grows this much while it is up
+  noTitle?: boolean;
   bandBox: Rect;
   speakerBox?: Rect; // its lower edge fades to black
   bottom?: "blur"; // under the speaker: the shot goes on, blurred and dark, instead of black
@@ -386,7 +388,7 @@ const fitTitle = (text: string, family: string, maxW: number, maxH: number, scal
 };
 
 // A picture that drifts slowly while it is up. change "fast": it lands in 4 frames instead of on one.
-const MovingPicture: React.FC<{ picture: Picture; box: Rect }> = ({ picture, box }) => {
+const MovingPicture: React.FC<{ picture: Picture; box: Rect; grow?: number }> = ({ picture, box, grow }) => {
   const frame = useCurrentFrame() - picture.from;
   const [x, y, w, h] = box;
   const t = interpolate(frame, [0, Math.max(picture.to - picture.from, 1)], [0, 1], CLAMP);
@@ -399,12 +401,12 @@ const MovingPicture: React.FC<{ picture: Picture; box: Rect }> = ({ picture, box
       style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: picture.focus, ...style }}
     />
   );
-  const drift: React.CSSProperties = {
+  const drift: React.CSSProperties = grow ? {} : {
     transform: `translateX(${shift}%) scale(${zoom * (1.12 - 0.12 * land)})`,
     transformOrigin: shift === 0 && picture.move !== "left" && picture.move !== "right" ? picture.focus : "50% 50%",
   };
   return (
-    <div style={{ position: "absolute", left: x, top: y, width: w, height: h, overflow: "hidden", opacity: 0.25 + 0.75 * land }}>
+    <div style={{ position: "absolute", left: x, top: y, width: w, height: h, overflow: "hidden", opacity: 0.25 + 0.75 * land, ...(grow ? { transform: `scale(${1 + grow * t})` } : {}) }}>
       {picture.crop ? (
         <div style={{ width: "100%", height: "100%", ...drift }}>
           {img({ transform: `scale(${picture.crop})`, transformOrigin: picture.focus })}
@@ -433,7 +435,7 @@ const TopicView: React.FC<{ data: ClipData; topic: Topic; scale: number; fontRea
     [data.title, family, bw, bh, scale, fontReady],
   );
   const whole = topic.layout === "full";
-  const bandOpacity = whole ? interpolate(frame, [data.fps * 2.7, data.fps * 3], [1, 0], CLAMP) : 1;
+  const bandOpacity = topic.noTitle ? 0 : whole ? interpolate(frame, [data.fps * 2.7, data.fps * 3], [1, 0], CLAMP) : 1;
   const zoom = data.style.zoomOnStatic ? interpolate(frame, [0, data.durationInFrames], [1, 1.06], CLAMP) : 1;
   return (
     <>
@@ -467,7 +469,7 @@ const TopicView: React.FC<{ data: ClipData; topic: Topic; scale: number; fontRea
       {(topic.images ?? [])
         .filter((p) => frame >= p.from && frame < p.to)
         .map((p, i) => (
-          <MovingPicture key={`${p.src}-${p.from}-${i}`} picture={p} box={p.full ? [0, 0, data.width, data.height] : topic.imageBox} />
+          <MovingPicture key={`${p.src}-${p.from}-${i}`} picture={p} box={p.full ? [0, 0, data.width, data.height] : topic.imageBox} grow={topic.imageGrow} />
         ))}
       <div
         style={{
