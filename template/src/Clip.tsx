@@ -21,7 +21,8 @@ import {
 type Rect = [number, number, number, number]; // x, y, w, h
 type Key = [number, number, number]; // frame (from segment start), src x, src y
 type Panel = { box: Rect; src: Rect; mode?: "cover" | "contain"; track?: Key[] };
-type Segment = { from: number; to: number; layout: string; panels: Panel[] };
+// trim: source frame the segment starts on, when the clip plays parts of the source in another order
+type Segment = { from: number; to: number; layout: string; panels: Panel[]; trim?: number };
 type Word = { text: string; startMs: number; endMs: number; emph?: boolean };
 // y: caption height chosen by build_clip.py (caption_position: auto), held for the whole caption so it doesn't
 // jump at a camera cut and stays off faces
@@ -84,6 +85,7 @@ export type ClipData = {
   pages: Page[];
   style: ClipStyle;
   topic?: Topic;
+  parts?: [number, number][]; // [source frame, frames]: render.py joins the sound of these itself
 };
 export type ClipProps = { data: ClipData };
 
@@ -569,7 +571,7 @@ export const Clip: React.FC<ClipProps> = ({ data }) => {
               key={j}
               panel={p}
               data={data}
-              trim={data.startFrame + x.from}
+              trim={x.trim ?? data.startFrame + x.from}
               push={s.zoomOnStatic && !data.topic && x.panels.length === 1 && !p.track && p.mode !== "contain"}
               length={x.to - x.from}
             />
@@ -577,7 +579,7 @@ export const Clip: React.FC<ClipProps> = ({ data }) => {
           <Seams panels={x.panels} px={s.seamPx * scale} color={s.seamColor} />
         </Sequence>
       ))}
-      {data.src ? (
+      {data.src && !data.parts ? (
         <Audio
           src={staticFile(data.src)}
           trimBefore={data.startFrame}

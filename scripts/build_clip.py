@@ -4,7 +4,7 @@ Usage:
   python build_clip.py --run RUN_DIR --shots shots_1.json --start 1100.25 --end 1158.9 --id 1 \
       --title "Clip title" --settings run_settings.json --out clip_1.json \
       [--captions captions_1.tokens.txt | captions_1.phrases.txt] [--emphasis "word,another"] \
-      [--image subject.jpg [--image-focus "50% 30%"] [--image-full 50.6-51.7]]   (clip_format: topic)
+      [--image subject.jpg [--image-focus "50% 30%"] [--image-full 50.6-51.7] [--edit edit.json]]  (clip_format: topic)
   python build_clip.py --run RUN_DIR --start 1100.25 --end 1158.9 --list-words
       prints the exact words a tokens file must match, one per line (time, word)
 
@@ -26,6 +26,7 @@ import shutil
 import sys
 from pathlib import Path
 
+import edit
 from common import (PUBLIC, TOPIC_FONT, TOPIC_SAFE, load_json, parse_time, save_json, topic_boxes, topic_caption,
                     utf8)
 
@@ -202,7 +203,7 @@ def paginate(toks, markers, s, start):
             chars = sum(len(x["w"]) + 1 for x in cur) + len(t["w"])
             last = re.sub(r"[^\w.,?!]+$", "", cur[-1]["w"])[-1:]  # "khatam! 💀" still ends a sentence
             if (len(cur) >= per or chars > max_chars or t["t"] - cur[-1]["e"] > gap_break
-                    or last in (".", "?", "!") or (style != "line" and last == ",")):
+                    or t.get("brk") or last in (".", "?", "!") or (style != "line" and last == ",")):
                 pages.append(cur)
                 cur = []
         cur.append(t)
@@ -349,6 +350,8 @@ def main():
     ap.add_argument("--out")
     ap.add_argument("--image", help="clip_format: topic - picture of the subject, shown above the title band")
     ap.add_argument("--image-focus", default="50% 30%", help="which part of the picture to keep: \"x%% y%%\"")
+    ap.add_argument("--edit", help="clip_format: topic - JSON file with the order of the parts and the pauses to cut "
+                                   "(references/editing.md)")
     ap.add_argument("--image-full", action="append", default=[], metavar="START-END",
                     help="the picture fills the screen behind the band for this stretch (times of the original video)")
     a = ap.parse_args()
@@ -388,12 +391,15 @@ def main():
         """The first output frame that shows what the source shows from t on (a cut must switch on that very frame)."""
         return math.ceil((t - offset) * fps - first - 0.05)
 
-    segs = []
-    for x in shots["segments"]:
-        f0 = max(frame_at(x["start"]), 0)
-        f1 = min(frame_at(x["end"]), dur)
-        if f1 <= f0:
-            continue
+    cut = None
+    if a.edit:
+        if not topic:
+            sys.exit("--edit works with clip_format: topic")
+        _, cut = edit.load(a.edit, load_json(a.edit), start, end, src_path, offset, fps)
+        dur = cut.frames
+
+    def segment(x, f0, f1, shift=0):
+        """A shot on the clip's frames. `shift`: frames of the shot that play before f0 or were cut."""
         panels = []
         for p in x["panels"]:
             q = {"box": p["box"], "src": p["src"], "mode": p.get("mode", "cover")}
@@ -403,23 +409,53 @@ def main():
                     fr = round(sec * fps)
                     if fr not in seen:
                         seen.add(fr)
-                        keys.append([fr, kx, ky])
+                        keys.append([fr - shift, kx, ky])
                 q["track"] = keys
             panels.append(q)
-        segs.append({"from": f0, "to": f1, "layout": x["layout"], "panels": panels, "faces": x.get("faces") or []})
-    if not segs:
-        sys.exit("no shots overlap the clip range: re-run analyze_shots.py for this range")
-    segs[0]["from"] = 0
-    segs[-1]["to"] = dur
-    for x, y in zip(segs, segs[1:]):
-        y["from"] = x["to"]
+        return {"from": f0, "to": f1, "layout": x["layout"], "panels": panels, "faces": x.get("faces") or []}
 
-    for warning in cut_words(words, start, end):
-        print(f"warning: {warning}", file=sys.stderr)
+    def joined(found, f0, f1):
+        """Shots in a row, with no hole between them, from f0 to f1."""
+        if not found:
+            sys.exit("no shots overlap the clip range: re-run analyze_shots.py for this range")
+        found[0]["from"], found[-1]["to"] = f0, f1
+        for x, y in zip(found, found[1:]):
+            y["from"] = x["to"]
+        return found
+
+    segs = []
+    if cut:
+        for p in cut.pieces:
+            found = []
+            for x in shots["segments"]:
+                f0, f1 = cut.frame_in(p, x["start"]), cut.frame_in(p, x["end"])
+                if f1 > f0:
+                    g = segment(x, f0, f1, max(p["first"] - math.ceil((x["start"] - offset) * fps - 0.05), 0))
+                    g["faces"] = [[*f[:3], start + cut.sec(p, f[3])] for f in g["faces"]
+                                  if len(f) > 3 and p["a"] <= f[3] < p["b"]]
+                    found.append(g)
+            for g in joined(found, p["at"], p["at"] + p["n"]):
+                segs.append(dict(g, trim=p["first"] + g["from"] - p["at"]))
+    else:
+        for x in shots["segments"]:
+            f0, f1 = max(frame_at(x["start"]), 0), min(frame_at(x["end"]), dur)
+            if f1 > f0:
+                segs.append(segment(x, f0, f1))
+        joined(segs, 0, dur)
+
+    for a0, b0 in [(p["a"], p["b"]) for p in cut.pieces] if cut else [(start, end)]:
+        for warning in cut_words(words, a0, b0):
+            print(f"warning: {warning}", file=sys.stderr)
     language = transcript.get("language")  # empty for a subtitle file with no language in its name
     if not language and s.get("spoken_language") not in (None, "", "auto"):
         language = str(s["spoken_language"])
     toks, markers, bleeps = caption_words(words, start, end, a.captions, s, a.emphasis, language)
+    if cut:
+        toks, markers = cut.words(toks, start), cut.words(markers, start)
+        if toks:
+            toks[0]["w"] = toks[0]["w"][:1].upper() + toks[0]["w"][1:]
+        bleeps = [[round((w["t"] - start) * 1000), round((w["e"] - start) * 1000)] for w in cut.words(
+            [{"t": start + x / 1000, "e": start + y / 1000} for x, y in bleeps], start)]
     pages = paginate(toks, markers, s, start)
     out_w, out_h = shots["out"]["w"], shots["out"]["h"]
     touching = []
@@ -443,13 +479,24 @@ def main():
             [frame_at(parse_time(t)) for t in re.split(r"\s*-\s*(?=\d)", span.strip(), maxsplit=1)]
             for span in a.image_full], out_w, out_h)
         clip["warnings"] = touching
+        if cut:
+            clip["parts"] = [[p["first"], p["n"]] for p in cut.pieces]  # source frame, length in frames
         clip["style"].update(captionPosition="auto", fontSize=min(clip["style"]["fontSize"], TOPIC_FONT))
     save_json(a.out, clip)
     print(f"{a.id}: {dur / fps:.1f}s, {out_w}x{out_h}@{fps}, {len(segs)} shots, {len(pages)} caption groups"
           + (f", {len(bleeps)} bleeps" if bleeps else ""))
     for w in touching:
-        print(f"warning: {start + w['atMs'] / 1000:.2f} \"{w['text']}\": {w['problem']}. Reframe that shot in the shots file",
+        print(f"warning: {'clip ' if cut else ''}{(0 if cut else start) + w['atMs'] / 1000:.2f} \"{w['text']}\": {w['problem']}. Reframe that shot in the shots file",
               file=sys.stderr)
+    if cut:
+        print(f"  {len(cut.pieces)} parts, {end - start - dur / fps:.1f}s cut. It now says (/ = a joint):")
+        said, joints = [], [p["at"] / fps for p in cut.pieces[1:]]
+        for w in toks:
+            while joints and w["t"] - start > joints[0] - 0.03:
+                joints.pop(0)
+                said.append("/")
+            said.append(w["w"])
+        print("  " + " ".join(said))
     for p in pages[:6]:
         print(f"  {p['startMs'] / 1000:6.2f}  " + " ".join(w["text"] for w in p["words"]))
 

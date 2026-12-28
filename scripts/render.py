@@ -182,6 +182,26 @@ def finish_audio(tmp, final, s, clip):
                     "-c:a", "aac", "-b:a", "192k", "-ar", "48000", str(final)], check=True)
 
 
+def join_voice(tmp, clip):
+    """The sound of a clip made of parts, cut on the same frames as the picture. Remotion sets the volume once per
+    frame, too coarse to join sound: each joint gets an 8 ms fade out and in here, so it doesn't click."""
+    fps, parts = clip["fps"], clip["parts"]
+    edge = max(float((clip.get("style") or {}).get("fadeMs", 0) or 0) / 1000, 0.008)
+    chains = []
+    for i, (first, n) in enumerate(parts):
+        d = n / fps
+        fin, fout = (edge if i == 0 else 0.008), (edge if i == len(parts) - 1 else 0.008)
+        chains.append(f"[0:a]atrim={first / fps:.6f}:{(first + n) / fps:.6f},asetpts=PTS-STARTPTS,"
+                      f"afade=t=in:d={fin:.3f},afade=t=out:st={d - fout:.4f}:d={fout:.3f}[p{i}]")
+    graph = ";".join(chains) + ";" + "".join(f"[p{i}]" for i in range(len(parts))) + f"concat=n={len(parts)}:v=0:a=1[v]"
+    out = tmp.with_suffix(".joined.mkv")
+    subprocess.run([need("ffmpeg"), "-nostdin", "-v", "error", "-y", "-i", str(PUBLIC / clip["src"]), "-i", str(tmp),
+                    "-filter_complex", graph, "-map", "1:v", "-map", "[v]", "-c:v", "copy", "-c:a", "pcm_s16le",
+                    str(out)], check=True)
+    tmp.unlink()
+    return out
+
+
 def save_cover(final, dur, dest, work):
     """The sharpest of five frames (skips blurry motion and transition frames). The clip's own title card is in it
     when the title shows for the whole clip."""
@@ -257,6 +277,8 @@ def main():
             results.append({"clip": name, "ok": False, "problem": "render failed", "data": props})
             continue
         final = out_dir / f"{name}.mp4"
+        if clip.get("parts"):
+            tmp = join_voice(tmp, clip)
         finish_audio(tmp, final, s, clip)
         tmp.unlink(missing_ok=True)
         wrapped.unlink(missing_ok=True)
