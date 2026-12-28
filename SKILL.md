@@ -143,6 +143,9 @@ ffmpeg -v error -y -ss START -t LENGTH -i VIDEO -vf "fps=1/2,scale=320:-2,tile=6
 If a shot is framed wrong (a face missed, a meme mistaken for a webcam), edit that shot's `panels` in the JSON.
 `references/layouts.md` explains every layout and how to fix common misreads.
 
+A QR code, an ad or half a logo in a corner of the source: `--keep-out X,Y,W,H` (source pixels, repeatable) slides the
+crops away from it. Don't blur or cover someone else's brand.
+
 With `clip_format: topic`, also get a picture of the clip's subject (who or what the title is about) and pass it in the
 next step with `--image`. Use one the user gave you or has the right to use, or a frame of the video itself. For a picture that isn't the user's or
 from the video, find out the author, the license and the page it came from, or ask the user, before using it; keep the

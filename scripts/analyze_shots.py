@@ -36,6 +36,8 @@ ap.add_argument("end", type=float)
 ap.add_argument("out")
 ap.add_argument("--settings")
 ap.add_argument("--offset", type=float, default=0.0)
+ap.add_argument("--keep-out", action="append", default=[], metavar="X,Y,W,H",
+                help="part of the source picture the crops must leave out, such as a QR code in a corner (repeatable)")
 A = ap.parse_args()
 S = load_json(A.settings, {}) if A.settings else {}
 
@@ -45,6 +47,9 @@ def opt(key, default):
     return default if v in (None, "") else v
 
 
+KEEP_OUT = [tuple(float(v) for v in k.split(",")) for k in A.keep_out]
+if any(len(k) != 4 for k in KEEP_OUT):
+    sys.exit("--keep-out takes X,Y,W,H in pixels of the source video")
 OUT_W, OUT_H = output_size(S)
 FULL_W, FULL_H = OUT_W, OUT_H
 TOPIC = opt("clip_format", "standard") == "topic"
@@ -571,6 +576,28 @@ def tracked(panel, box, seg_start_frame, idx):
 segments = []
 
 
+def leave_out(p, a):
+    """--keep-out: slide a crop sideways until it no longer shows those parts of the picture."""
+    if p.get("mode") != "cover":
+        return
+    w, h = p["src"][2:]
+    keys = p.get("track") or [[0, p["src"][0], p["src"][1]]]
+    middle = sum(k[1] for k in keys) / len(keys) + w / 2
+    lo, hi = 0, W
+    for kx, ky, kw, kh in KEEP_OUT:
+        if min(k[2] for k in keys) < ky + kh and max(k[2] for k in keys) + h > ky:
+            if kx + kw / 2 < middle:
+                lo = max(lo, kx + kw)
+            else:
+                hi = min(hi, kx)
+    if hi - lo < w:
+        print(f"warning: {t_at(a):.2f}: the crop is too wide to leave out every --keep-out area", file=sys.stderr)
+        return
+    for k in keys:
+        k[1] = min(max(k[1], lo), hi - w)
+    p["src"][0] = round(keys[0][1])
+
+
 def emit(a, b, items, kind, idx):
     """Turn a shot's (or speaker turn's) chosen views into panels and add it as a segment."""
     rects = boxes(len(items), kind)
@@ -596,6 +623,7 @@ def emit(a, b, items, kind, idx):
         p = tracked(p, box, a, idx)
         for k in ("_person", "_region", "_height"):
             p.pop(k, None)
+        leave_out(p, a)
         p["box"] = box
         panels.append(p)
     faces = [f for p in panels for f in faces_out(p, idx, a)]
