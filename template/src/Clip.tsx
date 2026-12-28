@@ -68,8 +68,8 @@ type Picture = {
   change: "cut" | "fast";
 };
 
-// x, y: the point of the frame that stays still. in/out: frames to get there and back (0 = already there)
-type Zoom = { from: number; to: number; scale: number; x: number; y: number; in: number; out: number };
+// x, y: the point of the frame that stays still; y follows the head ([clip frame, y]). in/out: frames to get there and back (0 = already there)
+type Zoom = { from: number; to: number; scale: number; x: number; y: [number, number][]; in: number; out: number };
 
 export type Topic = {
   image: string;
@@ -243,7 +243,12 @@ const PanelView: React.FC<{ panel: Panel; data: ClipData; trim: number; push: bo
     const scale = Math.max(bw / sw, bh / sh);
     // the zoom enlarges the video itself, not the finished panel, so it keeps the source's sharpness
     const k = punch ? zoomAt(punch, frame + at) : 1;
-    const [px, py] = punch ? [punch.x - bx, punch.y - by] : [0, 0];
+    const py = !punch
+      ? 0
+      : (punch.y.length > 1
+          ? interpolate(frame + at, punch.y.map((q) => q[0]), punch.y.map((q) => q[1]), CLAMP)
+          : punch.y[0][1]) - by;
+    const px = punch ? punch.x - bx : 0;
     const [offX, offY] = [px + ((bw - sw * scale) / 2 - px) * k, py + ((bh - sh * scale) / 2 - py) * k];
     inner = video(scale * k, offX, offY);
     if (data.topic?.bottom === "blur" && by + bh < data.height) {

@@ -201,8 +201,8 @@ def highlighted(data, title):
 
 
 def zooms(data, cut, segs, box, caption_top, start):
-    """The zooms on the clip's frames, one entry per shot they cross: {from, to, scale, x, y: the point that stays
-    still, in: frames to get there, out: frames to go back}."""
+    """The zooms on the clip's frames, one entry per shot they cross: {from, to, scale, x, y: [[frame, y], ...], in:
+    frames to get there, out: frames to go back}. (x, y) is the point that stays still; y follows the head."""
     out, fps = [], cut.fps
     fast, back = (max(1, round(k * fps / 30)) for k in (ZOOM_IN, ZOOM_OUT))
     top, height = box[1], box[3]
@@ -220,11 +220,11 @@ def zooms(data, cut, segs, box, caption_top, start):
                 faces = [f for f in g["faces"] if len(f) > 3 and x0 <= (f[3] - start) * fps < x1]
                 if x1 <= x0 or not faces:
                     continue
-                q = np.array([f[:3] for f in faces], dtype=float)
-                hair = max(float(np.percentile(q[:, 1] - q[:, 2] * HAIR, 10)) - top, 0)
-                chin = float(np.percentile(q[:, 1] + q[:, 2] * CHIN, 90)) - top
-                fits = line / max(chin - hair, 1)
-                scale = min(want, fits)
+                q = np.array(sorted(faces, key=lambda f: f[3]), dtype=float)
+                near = lambda v: np.convolve(np.pad(v, 4, mode="edge"), np.ones(9) / 9, mode="valid")
+                hair = np.maximum(near(q[:, 1] - q[:, 2] * HAIR) - top, 0)
+                chin = near(q[:, 1] + q[:, 2] * CHIN) - top
+                scale = min(want, float(np.percentile(line / np.maximum(chin - hair, 1), 10)))
                 if scale < 1.04:
                     print(f"warning: no room to zoom at {a:.2f}: the head already fills the space between the band and "
                           "the captions", file=sys.stderr)
@@ -233,9 +233,13 @@ def zooms(data, cut, segs, box, caption_top, start):
                     print(f"note: zoom at {a:.2f} made {scale:.2f}x instead of {want:.2f}x, so the head fits")
                 # the point that stays still, chosen so the hair stays in and the chin above the captions
                 lo, hi = (scale * chin - line) / (scale - 1), scale * hair / (scale - 1)
-                y = min(max((hair + chin) / 2, lo), hi)
+                ys = near(np.clip(np.minimum(np.maximum((hair + chin) / 2, lo), hi), 0, height)) + top
+                keys = []
+                for t, y in zip((q[:, 3] - start) * fps, ys):
+                    if not keys or t - keys[-1][0] >= fps * 0.15:
+                        keys.append([round(float(t), 1), round(float(y), 1)])
                 out.append({"from": x0, "to": x1, "scale": round(scale, 3), "x": round(float(np.median(q[:, 0]))),
-                            "y": round(top + min(max(y, 0), height)),
+                            "y": keys,
                             "in": fast if x0 == f0 else 0, "out": back if x1 == f1 else 0})
     return out
 
@@ -245,7 +249,8 @@ def zoom_at(zs, frame):
     for z in zs:
         if z["from"] <= frame < z["to"]:
             p = min((frame - z["from"] + 1) / z["in"] if z["in"] else 1, (z["to"] - frame) / z["out"] if z["out"] else 1, 1)
-            return 1 + (z["scale"] - 1) * (1 - (1 - p) ** 3), z["x"], z["y"]
+            return 1 + (z["scale"] - 1) * (1 - (1 - p) ** 3), z["x"], float(
+                np.interp(frame, *zip(*z["y"])))
     return 1.0, 0, 0
 
 
