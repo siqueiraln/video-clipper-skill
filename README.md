@@ -1,5 +1,16 @@
 # Video Clipper
 
+> **This is a fork** of [justkalesh/video-clipper-skill](https://github.com/justkalesh/video-clipper-skill), by
+> justkalesh, adapted for podcast clips in Portuguese. **[Leia em português](README.pt-BR.md).** Same MIT license.
+> What changed:
+> - faces are found with YuNet, which also sees profiles, instead of the frontal Haar cascade
+> - a new frame, `clip_format: topic`: subject picture on top, title band in the middle, the speaker below
+> - titles say who and what happened, backed by a spoken line, and the cut must keep the meaning
+> - Portuguese captions, and personal settings in a `settings.local.md` outside the repository
+> - uploading is not used: `youtube_upload.py` is the original's, untouched, and the instructions don't call it
+>
+> The rest of this page is the original README.
+
 A Claude skill that turns any long video into short, ready-to-post clips, and can post them to YouTube.
 
 Give it a YouTube link (or any link yt-dlp supports, or a video file on your computer). It finds the best moments
