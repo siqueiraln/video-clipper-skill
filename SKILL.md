@@ -170,8 +170,13 @@ Write the on-screen title in the caption language: who + what happened, backed b
 ```bash
 python SKILL/scripts/build_clip.py --run RUN --shots RUN/shots_1.json --start S --end E --id 1 \
   --title "On-screen title" --settings RUN/settings.json --out RUN/clip_1.json [--captions RUN/captions_1.tokens.txt] \
-  [--image subject.jpg]     # clip_format: topic only
+  [--image subject.jpg] [--edit RUN/edit_1.json]     # clip_format: topic only
 ```
+**A livelier edit** (`clip_format: topic`): `--edit RUN/edit_1.json` plays the best line first, cuts dead pauses, changes
+the picture along the clip, zooms on the face, adds sound effects and highlights words of the title. Use it for a story
+told by one person, or when the user asks for more editing. Read `references/editing.md` first. The rule: a joint or a
+new order never changes the meaning, and the sentences stay the speaker's own, whole.
+
 `--id` is the clip's rank (1 = best): it becomes the number in the file name. A word-count mismatch prints both
 columns side by side: fix the lines where they drift and run it again. With `censor` on, swear words are masked
 in the captions (`f**k`), and also beeped with `censor: bleep`. Words you write masked in a tokens or phrases
@@ -279,6 +284,7 @@ Use one copyable code block per field. Also point to `posts.md`, which holds the
 
 - `references/picking-moments.md`: what makes a clip work, per kind of video; where to cut
 - `references/captions.md`: caption language and script, Hinglish rules, tokens/phrases file formats
+- `references/editing.md`: the edit file: order of the speech, pauses, pictures, zooms, sounds (topic format)
 - `references/layouts.md`: what each layout is, how the analyzer decides, fixing misreads by hand
 - `references/youtube.md`: channel setup, quotas, scheduling, titles/hashtags that perform, copyright
 - `references/gotchas.md`: problems already hit and their fixes (read when something fails)

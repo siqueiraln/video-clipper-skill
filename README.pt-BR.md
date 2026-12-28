@@ -79,6 +79,8 @@ python scripts/render.py "$RUN/clip_1.json" --settings "$RUN/settings.json" --ou
 - Palavra errada na legenda (nome, gíria): `build_clip.py --list-words` mostra as palavras do trecho e um arquivo
   `.tokens.txt` corrige. O formato está em [`references/captions.md`](references/captions.md).
 - A imagem de cima é cortada em 1080x460. `--image-focus "50% 20%"` escolhe o pedaço que fica (horizontal, vertical).
+- Edição mais viva (melhor frase na abertura, pausas cortadas, várias imagens, zoom, efeitos de som, palavras do título
+  em outra cor): `--edit edicao.json`. O formato está em [`references/editing.md`](references/editing.md).
 - Imagem de outra pessoa: confira autor e licença antes e ponha o crédito na legenda do post (as licenças CC BY exigem).
 - Antes de aprovar, veja a folha de conferência em `_data/checks/`, dentro da pasta de saída.
 
