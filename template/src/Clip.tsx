@@ -392,7 +392,8 @@ const Captions: React.FC<{ data: ClipData; y: number; scale: number }> = ({ data
   // keep karaoke/pop/boxed captions on one line: shrink a long group to fit the width (wide fonts such as
   // Montserrat Black run out of room before max_caption_chars does). Estimated: ~0.66 em per character.
   const chars = page.words.reduce((n, w) => n + w.text.length, 0);
-  const gap = line ? 0.25 : 0.36; // em, between words: the outline and the active word's growth both eat into it
+  // em, between words. The topic format gives more: the outline and the active word's growth both eat into it
+  const gap = line ? 0.25 : data.topic ? 0.36 : 0.28;
   const est = base * (chars * 0.66 + Math.max(page.words.length - 1, 0) * gap) * 1.08;
   const left = (data.topic?.safe.left ?? 40) * scale;
   const right = (data.topic?.safe.right ?? 40) * scale;
@@ -436,8 +437,8 @@ const Captions: React.FC<{ data: ClipData; y: number; scale: number }> = ({ data
           const on = !line && !page.marker && i === active;
           const hot = on || (!line && w.emph);
           const color = hot && !s.monoGrow ? s.activeColor : s.textColor;
-          // a long word would grow over its neighbour, so its growth is capped in em, not only in percent
-          const room = (s.monoGrow ? 0.24 : 0.16) / Math.max(w.text.length * 0.66, 1);
+          // topic: a long word would grow over its neighbour, so its growth is capped in em, not only in percent
+          const room = data.topic ? (s.monoGrow ? 0.24 : 0.16) / Math.max(w.text.length * 0.66, 1) : 1;
           const grow = on ? 1 + Math.min(s.monoGrow ? 0.18 : 0.08, room) : 1;
           const glow = hot && s.glow && !s.monoGrow ? `0 0 ${size * 0.28}px ${s.activeColor}` : "";
           const drop = boxed ? "" : `0 ${size * 0.06}px 0 ${s.outlineColor}`;
