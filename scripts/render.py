@@ -320,6 +320,7 @@ def main():
         render_data = dict(clip, style=dict(clip.get("style") or {}, music=None))
         wrapped.write_text(json.dumps({"data": render_data}, ensure_ascii=False), encoding="utf-8")
         cmd = [npx(), "remotion", "render", build_rel, "Clip", str(tmp), f"--props={wrapped}", "--timeout=240000",
+               "--color-space=bt709",  # said outright: left alone, Windows writes full-range colour and Linux does not say which
                "--log=error", f"--crf={CRF.get(s.get('quality', 'high'), 18)}"]
         print(f"[{i}/{len(a.clips)}] rendering {name} ...", flush=True)
         r = subprocess.run(cmd, cwd=WORKSPACE, capture_output=True, text=True)
