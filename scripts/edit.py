@@ -170,6 +170,14 @@ def images(data, cut, asset, base, base_focus):
                         "focus": x.get("focus") or ("50% 50%" if x.get("file") else base_focus),
                         "move": x.get("move", "in"), "change": x.get("change", "cut")})
     out.sort(key=lambda p: (p["full"], p["from"]))  # the later one goes on top
+    look = lambda p: (p["src"], p["full"], p["focus"], p["move"])
+    one = []
+    for p in out:  # the same picture on both sides of a joint is one picture, moving on without a jump
+        if one and look(one[-1]) == look(p) and one[-1]["to"] == p["from"] and p["change"] == "cut":
+            one[-1]["to"] = p["to"]
+        else:
+            one.append(p)
+    out = one
     for p, q in zip(out, out[1:]):
         if q["change"] == "fast" and p["full"] == q["full"] and p["to"] == q["from"]:
             p["to"] = min(p["to"] + 4, q["to"])  # stays behind while the next one lands, so the main picture doesn't flash
