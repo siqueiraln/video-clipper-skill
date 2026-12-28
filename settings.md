@@ -164,7 +164,7 @@ voice_boost: auto             # on  = lift speech over game sound, music or crow
 fade_ms: auto                 # fade in/out at the clip edges, 0 = hard cut. auto = 250, or 40 with clip_format: topic
                               # (a long fade swallows the first and last word)
 background_music: off         # off | path to an audio file (sits under the original audio)
-music_volume: 0.08            # 0–1, only used when background_music is set
+music_volume: 0.08            # 0–1, only used when background_music is set. auto = measured, 22 dB under the voice
 
 # ─────────────────────────────── SOURCE & TRANSCRIPT ────────────────────────
 download_quality: 1080        # 720 | 1080 | best

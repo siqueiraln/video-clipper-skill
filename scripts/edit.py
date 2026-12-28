@@ -10,6 +10,8 @@ module works out where it lands in the finished clip.
             top = above the title band; full = fills the screen behind the band. No "file" = the clip's --image
   "zooms":  [{"start": 70.2, "end": 71.4, "scale": 1.2}]   quick zoom on the speaker's face, held, then back. It is made
             smaller when the head wouldn't fit between the band and the captions
+  "sounds": [{"file": "whoosh.mp3", "at": 70.2, "under_db": 14, "length": 1.5}]   sound effects; under_db = how far their
+            loudest moment stays below the voice's
   "highlight": ["words of the title", ...]   shown in the band_highlight colour
 A relative "file" is looked for next to the edit file.
 """
@@ -23,7 +25,8 @@ import numpy as np
 
 from common import need, parse_time
 
-KEYS = {"parts", "pauses", "images", "zooms", "highlight"}
+KEYS = {"parts", "pauses", "images", "zooms", "sounds", "highlight"}
+SOUND_KEYS = {"file": None, "at": None, "under_db": None, "length": None}
 ZOOM_KEYS = {"start": None, "end": None, "scale": None}
 ZOOM_IN, ZOOM_OUT = 4, 7  # frames at 30 fps
 HAIR, CHIN = 0.80, 0.50  # from the face's centre, in face sizes (see analyze_shots.py)
@@ -165,6 +168,20 @@ def images(data, cut, asset, base, base_focus):
             out.append({"from": f0, "to": f1, "src": src, "full": x.get("where", "top") == "full",
                         "focus": x.get("focus") or ("50% 50%" if x.get("file") else base_focus),
                         "move": x.get("move", "in"), "change": x.get("change", "cut")})
+    return out
+
+
+def sounds(data, cut, asset):
+    """The sound effects, placed in the clip: [{src, atMs, underDb, lengthMs}]."""
+    out = []
+    for x in data.get("sounds") or []:
+        check(x, SOUND_KEYS, "sounds")
+        t = parse_time(x.get("at", 0))
+        p = next((p for p in cut.pieces if p["a"] <= t < p["b"]), None)
+        if p is None:
+            sys.exit(f"edit file: the sound at {t:.2f} falls in a part that doesn't play")
+        out.append({"src": asset(x.get("file") or "missing file", "sounds"), "atMs": round(cut.sec(p, t) * 1000),
+                    "underDb": max(float(x.get("under_db", 14)), 3), "lengthMs": round(float(x.get("length", 0)) * 1000)})
     return out
 
 

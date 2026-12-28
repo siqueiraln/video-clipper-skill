@@ -322,7 +322,8 @@ def style_of(s):
         "backgroundFill": s.get("background_fill", "blur"),
         "fadeMs": fade_of(s),
         "music": asset(s.get("background_music")),
-        "musicVolume": float(s.get("music_volume", 0.08) or 0.08),
+        "musicVolume": 0.08 if s.get("music_volume") == "auto" else float(s.get("music_volume", 0.08) or 0.08),
+        **({"musicUnderDb": 22} if s.get("music_volume") == "auto" else {}),  # render.py measures both
     }
 
 
@@ -494,6 +495,7 @@ def main():
         clip["warnings"] = touching
         if cut:
             clip["parts"] = [[p["first"], p["n"]] for p in cut.pieces]  # source frame, length in frames
+            clip["sounds"] = edit.sounds(plan, cut, asset)
         clip["style"].update(captionPosition="auto", fontSize=min(clip["style"]["fontSize"], TOPIC_FONT))
     save_json(a.out, clip)
     print(f"{a.id}: {dur / fps:.1f}s, {out_w}x{out_h}@{fps}, {len(segs)} shots, {len(pages)} caption groups"

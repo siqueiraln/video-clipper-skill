@@ -75,6 +75,29 @@ def srt_of(clip, path):
     Path(path).write_text("\n".join(lines), encoding="utf-8")
 
 
+def peak_volume(path):
+    r = subprocess.run([need("ffmpeg"), "-nostdin", "-v", "info", "-i", str(path), "-af", "volumedetect", "-vn", "-f",
+                        "null", "-"], capture_output=True, text=True)
+    m = re.search(r"max_volume: (-?[\d.]+)", r.stderr)
+    return float(m.group(1)) if m else None
+
+
+def set_levels(voice, clip):
+    """Sound effects and `music_volume: auto` are set against the voice as measured, so a loud file can't cover it."""
+    st, sounds = clip.get("style") or {}, clip.get("sounds") or []
+    if sounds:
+        top = peak_volume(voice)
+        for x in sounds:
+            own = peak_volume(PUBLIC / x["src"])
+            if top is None or own is None:
+                sys.exit(f"no sound could be read from {x['src']} or from the clip")
+            x["gainDb"] = round(top - x["underDb"] - own, 1)
+    if st.get("musicUnderDb") and music_of(clip):
+        talk, music = mean_volume(voice), mean_volume(music_of(clip))
+        if talk is not None and music is not None:
+            st["musicVolume"] = round(min(10 ** ((talk - st["musicUnderDb"] - music) / 20), 4), 4)
+
+
 def mean_volume(path):
     r = subprocess.run([need("ffmpeg"), "-v", "info", "-i", str(path), "-af", "volumedetect", "-vn", "-f", "null", "-"],
                        capture_output=True, text=True)
@@ -109,7 +132,8 @@ def music_of(clip):
 
 def audio_inputs(src, clip):
     music = music_of(clip)
-    return ["-i", str(src)] + (["-stream_loop", "-1", "-i", str(music)] if music else [])
+    return ["-i", str(src)] + (["-stream_loop", "-1", "-i", str(music)] if music else []) + [
+        v for x in clip.get("sounds") or [] for v in ("-i", str(PUBLIC / x["src"]))]
 
 
 def audio_graph(s, clip, tail, has_voice=True):
@@ -143,6 +167,17 @@ def audio_graph(s, clip, tail, has_voice=True):
             last = "[vm]"
         else:
             last = "[m]"
+    sounds, at = clip.get("sounds") or [], 2 if music_of(clip) else 1
+    for i, x in enumerate(sounds, at):
+        f = f"[{i}:a]aresample=48000,aformat=channel_layouts=stereo,"
+        if x.get("lengthMs"):
+            d = x["lengthMs"] / 1000
+            f += f"atrim=0:{d:.3f},afade=t=out:st={max(d - 0.2, 0):.3f}:d={min(d, 0.2):.3f},"
+        parts.append(f + f"volume={x['gainDb']}dB,adelay={x['atMs']}:all=1[s{i}]")
+    if sounds and last:
+        parts.append(last + "".join(f"[s{i}]" for i in range(at, at + len(sounds)))
+                     + f"amix=inputs={len(sounds) + 1}:duration=first:normalize=0[vs]")
+        last = "[vs]"
     parts.append(f"{last}{tail or 'anull'}[out]")
     return ";".join(parts)
 
@@ -170,7 +205,7 @@ def measure_loudness(src, s, clip, has_voice=True):
 def finish_audio(tmp, final, s, clip):
     level = s.get("normalize_loudness", True)
     has_voice = probe(tmp)["audio"]
-    work = (has_voice and (level or boost_on(s, clip) or clip.get("bleeps"))) or music_of(clip)
+    work = (has_voice and (level or boost_on(s, clip) or clip.get("bleeps") or clip.get("sounds"))) or music_of(clip)
     if not work:
         shutil.copy2(tmp, final)
         return
@@ -279,6 +314,7 @@ def main():
         final = out_dir / f"{name}.mp4"
         if clip.get("parts"):
             tmp = join_voice(tmp, clip)
+        set_levels(tmp, clip)
         finish_audio(tmp, final, s, clip)
         tmp.unlink(missing_ok=True)
         wrapped.unlink(missing_ok=True)

@@ -265,7 +265,7 @@ const PanelView: React.FC<{ panel: Panel; data: ClipData; trim: number; push: bo
           }}
         >
           {video(scale * k, offX, 0, {
-            top: soft - (data.sourceH - rows) * scale * k,
+            top: -(data.sourceH - rows) * scale * k,
             transform: "scaleY(-1)",
             filter: `blur(${0.016 * data.width}px)`,
           })}
