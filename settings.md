@@ -16,6 +16,9 @@ Change a value, save the file, and the next run uses it. Claude reads the YAML b
    In `assisted` mode it shows a short **video profile** with every `auto` choice before rendering, so you can
    change any of them. In `autopilot` mode it writes the profile to a log and carries on.
 
+To keep your choices out of this file (a shared copy of the skill, or one you update with `git pull`), put only the
+lines you change in a ```` ```yaml ```` block in `~/.video-clipper/settings.local.md`. It wins over this file.
+
 Lines starting with `#` are notes, not settings. Allowed values are listed in each note.
 
 ```yaml
@@ -54,6 +57,14 @@ avoid_explicit: false         # true = skip moments built on sexual content, slu
 # ─────────────────────────────── FRAME & LAYOUT ─────────────────────────────
 orientation: vertical         # vertical (9:16, Reels/Shorts/TikTok) | portrait (4:5) | square (1:1)
                               # | horizontal (16:9)
+clip_format: standard         # standard = the video fills the frame, laid out by the options below
+                              # topic    = vertical only, made for podcasts: a picture of the subject on top, a
+                              #            fixed band in the middle with the title (up to 3 lines), and whoever
+                              #            is talking below, followed by the crop. Captions stay in the speaker's
+                              #            part, off the face and clear of TikTok's buttons and description.
+                              #            Each clip needs a picture (build_clip.py --image)
+band_bg: "#D0021B"            # colour of the title band (clip_format: topic)
+band_text: "#FFFFFF"          # colour of the title in the band
 resolution: 1080              # short side in pixels: 720 | 1080 | 1440
 fps: 30                       # 30 = at most 30: renders ~2x faster than 60; a 24/25 fps source keeps its own
                               #      rate (converting 24 -> 30 would make motion stutter)
@@ -134,7 +145,8 @@ title: on                     # on | off   (a short title card naming the clip)
 title_language: auto          # auto (same as captions) | english | any language
 title_position: top           # top | split (on the line between split views) | bottom
 title_duration: full          # full = whole clip | intro = first 3 seconds only
-watermark: off                # off | path to a PNG logo, e.g. assets/logo.png
+watermark: off                # off | full path to a PNG logo, anywhere on the computer. Best set in
+                              # settings.local.md, so the logo never enters this repository
 watermark_position: top_right # top_left | top_right | bottom_left | bottom_right
 progress_bar: off             # on = thin bar along the bottom showing time left
 end_card: off                 # off | text shown for the last 1.5 s, e.g. "Full video on my channel"
@@ -146,7 +158,8 @@ voice_boost: auto             # on  = lift speech over game sound, music or crow
                               # auto = Claude turns it on for loud gameplay, music or crowds; if left undecided,
                               #        it's on for clips where someone talks over gameplay or another video
                               # (background_music is mixed in after the boost, so it's never boosted)
-fade_ms: 250                  # fade in/out at the clip edges, 0 = hard cut
+fade_ms: auto                 # fade in/out at the clip edges, 0 = hard cut. auto = 250, or 40 with clip_format: topic
+                              # (a long fade swallows the first and last word)
 background_music: off         # off | path to an audio file (sits under the original audio)
 music_volume: 0.08            # 0–1, only used when background_music is set
 
@@ -156,7 +169,8 @@ download_mode: auto           # auto | sections (only the clip parts, fast) | fu
 transcript_source: auto       # auto    = the platform's captions, local Whisper when there are none
                               # whisper = always transcribe locally (more accurate, slower)
 whisper_model: large-v3       # small | medium | large-v3 (bigger = more accurate, slower)
-spoken_language: auto         # auto | a language code (hi, en, es, ...)
+                              # | full path to a model folder already on this computer
+spoken_language: auto         # auto | a language code (pt, hi, en, es, ...); given to Whisper as --lang
 
 # ─────────────────────────────── OUTPUT ─────────────────────────────────────
 cleanup: full                 # what to delete once the clips are finished (and uploaded, if that's on):

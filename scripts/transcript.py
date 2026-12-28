@@ -117,6 +117,24 @@ def from_subs(path):
     return out
 
 
+NO_SPACES = {"zh", "yue", "ja", "th", "lo", "my", "km", "bo"}  # written without spaces: every piece is its own word
+
+
+def join_pieces(pieces, language=""):
+    """One segment's [(start, end, text)] as words. Whisper splits numbers and hyphens into pieces ("1" + ".000",
+    "50" + "%", "segunda" + "-feira"); only a piece that starts with a space starts a new word."""
+    out = []
+    for t, e, text in pieces:
+        if not text.strip():
+            continue
+        if out and not text[0].isspace() and language not in NO_SPACES:
+            out[-1]["w"] += text.strip()
+            out[-1]["e"] = round(max(e, out[-1]["e"]), 3)
+        else:
+            out.append({"t": round(t, 3), "e": round(e, 3), "w": text.strip()})
+    return out
+
+
 def from_whisper(path, model_name, lang):
     try:
         from faster_whisper import WhisperModel
@@ -135,9 +153,7 @@ def from_whisper(path, model_name, lang):
     segments, info = model.transcribe(str(path), word_timestamps=True, vad_filter=True, language=lang or None)
     words = []
     for seg in segments:
-        for w in seg.words or []:
-            if w.word.strip():
-                words.append({"t": round(w.start, 3), "e": round(w.end, 3), "w": w.word.strip()})
+        words += join_pieces([(w.start, w.end, w.word) for w in seg.words or []], info.language)
         print(f"\r  transcribed {fmt_time(seg.end)}", end="", flush=True)
     print()
     return words, info.language

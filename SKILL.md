@@ -1,24 +1,32 @@
 ---
 name: video-clipper
-description: Turn any long video (a YouTube or other link, or a local file) into short clips with multi-angle layouts and word-timed captions in any language (including Hinglish), then write titles, descriptions and hashtags and optionally upload or schedule them on the user's YouTube channel. Works for every kind of video - podcasts, interviews, gaming streams, standup, vlogs, reactions, video calls, tutorials, lectures, sports, music. Use it whenever the user pastes a video link and asks for clips, shorts, reels, TikToks, highlights or "best moments", says "cut this into clips" or "make shorts from this", wants captions burned into short clips, or wants clips posted or scheduled on YouTube, even if they don't name this skill.
+description: Turn any long video (a YouTube or other link, or a local file) into short clips with multi-angle layouts and word-timed captions in any language (including Hinglish), then write titles, descriptions and hashtags. Nothing is uploaded: the user posts by hand. Works for every kind of video - podcasts, interviews, gaming streams, standup, vlogs, reactions, video calls, tutorials, lectures, sports, music. Use it whenever the user pastes a video link and asks for clips, shorts, reels, TikToks, highlights or "best moments", says "cut this into clips" or "make shorts from this", or wants captions burned into short clips, even if they don't name this skill. Also in Portuguese - "corte", "cortes de podcast", "faz um corte desse trecho".
 ---
 
 # Video Clipper
 
 Turns one long video into finished short clips: finds the best moments, frames them for the chosen shape
 (splitting the screen when several people or a facecam + gameplay are on), adds word-timed captions, writes
-the post text, and can upload to YouTube.
+the post text. Talk to the user, and write titles and post text, in their language.
 
 You do the judgment work (understanding the video, picking moments, writing captions and titles, checking the
 results). The scripts do the mechanical work. Keep it that way: the scripts are tested, and hand-rolled
 ffmpeg/OpenCV code drifts from what the renderer expects.
 
 **Paths.** `SKILL` = this folder. Scripts live in `SKILL/scripts/`; run them with plain `python` (not `python -I`,
-which hides user-installed packages such as OpenCV). Working files go to `~/.video-clipper/`:
+which hides user-installed packages such as OpenCV). Working files go to `~/.video-clipper/`
+(or the `VIDEO_CLIPPER_HOME` folder, when that is set):
 `runs/<video-id>/` per video (call it `RUN`) and `workspace/` (the Remotion project that renders clips).
 Finished clips go to `<output_folder>/<folder>/`, one folder per source video, named "Title (Channel)".
 `fetch.py info` prints that `folder` name. Call it `OUT`. Clips are named after their titles (`01 - <title>.mp4`).
 Technical files live in `OUT/_data/`, so the folder stays easy to browse.
+
+**Environment.** Before any command, and again in every new shell (each command you run may be one), activate the
+environment the skill was installed in: `source ~/.video-clipper/venv/bin/activate`
+(Windows: `~\.video-clipper\venv\Scripts\activate`). If the user keeps an environment file of their own that sets
+`VIDEO_CLIPPER_HOME` and `PATH`, `source` that instead. Without it Python doesn't find the packages, and `settings.py`
+doesn't find the user's settings: it prints which personal file it used. If it says there is none and the user has one,
+stop and fix the environment first.
 
 ## 0. First run on a machine
 
@@ -26,13 +34,14 @@ Technical files live in `OUT/_data/`, so the folder stays easy to browse.
 python SKILL/scripts/setup.py
 ```
 It lists what's missing. `--install` pip-installs Python packages and sets up the Remotion workspace (one-time
-npm install). Add `--with-whisper` when a video has no subtitles, `--with-youtube` before the first upload.
+npm install). Add `--with-whisper` when a video has no subtitles.
 ffmpeg and Node.js 18+ must be installed by the user; tell them how if they're missing.
 
 ## 1. Settings
 
-`SKILL/settings.md` holds the user's choices (read it; it explains every option). Priority: what the user said
-in chat for this run > settings.md > `auto` (you decide from the video). Make the run's settings file:
+`SKILL/settings.md` explains every option and holds the defaults. The user's own choices are in `settings.local.md` in
+the working folder, when it exists; `settings.py` applies them on top. Priority: what the user said in chat for this
+run > settings.local.md > settings.md > `auto` (you decide from the video). Make the run's settings file:
 
 ```bash
 python SKILL/scripts/settings.py --set clip_count=3 --set orientation=square --out RUN/settings.json
@@ -70,7 +79,8 @@ python SKILL/scripts/transcript.py subs "<the subs path it printed>" --out RUN
 Every fetch command prints the paths it wrote; use those. The subtitle file is named after its track
 (`subs.hi-orig.vtt`, `subs.en.vtt`), and transcript.py reads the language from that name, so don't rename it.
 - No subtitles, a local file, or `transcript_source: whisper`: run `fetch.py audio`, then
-  `transcript.py whisper "<the audio path it printed>" --out RUN --model <whisper_model>`. The audio is usually
+  `transcript.py whisper "<the audio path it printed>" --out RUN --model <whisper_model> --lang <spoken_language>`
+  (leave `--lang` out when it's `auto`). The audio is usually
   `RUN/audio.m4a`, but some sites only offer `.webm` or `.opus`.
 - Download the video: with `download_mode: full`, or `auto` and a video under ~45 minutes, run
   `fetch.py video "<url>" --quality <download_quality>` now. Otherwise download only the picked ranges in step 5.
@@ -105,13 +115,14 @@ when the video mixes formats. `references/picking-moments.md` has per-genre guid
 Read `references/picking-moments.md` before the first pick. In short:
 - Respect `min_length_s` / `max_length_s`, `clip_count`, `clip_focus`, `avoid_explicit`.
 - `hook_first`: start on the line or action that makes someone stop scrolling, not on the run-up to it.
+- Read what comes before and after, so the cut keeps the meaning (section "Keep the meaning").
 - `self_contained`: a stranger must get it without the full video. Include the setup a punchline needs.
 - End after the payoff plus the reaction to it (the laugh, the "no way"), before the next topic starts.
 - Snap both ends to word timings from `RUN/words.json`: never start or end mid-word.
 - Clips that are mostly something the creator is reacting to (a meme, someone else's video, a match broadcast)
   carry extra copyright risk: prefer moments where the creator's own talk is the value.
 
-Present a ranked list: `# | start-end | length | working title | opening line | why it works`.
+Present a ranked list: `# | start-end | length | title | spoken line that backs it | opening line | why it works`.
 With `picking: ask`, show the list (and the profile) and wait. With `picking: auto`, take the top ones.
 
 ## 5. Frame each clip
@@ -132,6 +143,14 @@ ffmpeg -v error -y -ss START -t LENGTH -i VIDEO -vf "fps=1/2,scale=320:-2,tile=6
 If a shot is framed wrong (a face missed, a meme mistaken for a webcam), edit that shot's `panels` in the JSON.
 `references/layouts.md` explains every layout and how to fix common misreads.
 
+A QR code, an ad or half a logo in a corner of the source: `--keep-out X,Y,W,H` (source pixels, repeatable) slides the
+crops away from it. Don't blur or cover someone else's brand.
+
+With `clip_format: topic`, also get a picture of the clip's subject (who or what the title is about) and pass it in the
+next step with `--image`. Use one the user gave you or has the right to use, or a frame of the video itself. For a picture that isn't the user's or
+from the video, find out the author, the license and the page it came from, or ask the user, before using it; keep the
+three in `RUN/profile.md`. No license that allows it, no picture. The credit goes in the post text (step 8).
+
 ## 6. Captions
 
 Decide the caption words per clip. `references/captions.md` has the rules and the file formats:
@@ -146,10 +165,12 @@ For a tokens file, get the exact words it must match (one line each) from the sa
 python SKILL/scripts/build_clip.py --run RUN --start S --end E --list-words
 ```
 
-Write a short title for the on-screen title card, in the caption language. Then:
+Write the on-screen title in the caption language: who + what happened, backed by a spoken line (the rule is in
+`references/picking-moments.md`, "The title"). Then:
 ```bash
 python SKILL/scripts/build_clip.py --run RUN --shots RUN/shots_1.json --start S --end E --id 1 \
-  --title "On-screen title" --settings RUN/settings.json --out RUN/clip_1.json [--captions RUN/captions_1.tokens.txt]
+  --title "On-screen title" --settings RUN/settings.json --out RUN/clip_1.json [--captions RUN/captions_1.tokens.txt] \
+  [--image subject.jpg]     # clip_format: topic only
 ```
 `--id` is the clip's rank (1 = best): it becomes the number in the file name. A word-count mismatch prints both
 columns side by side: fix the lines where they drift and run it again. With `censor` on, swear words are masked
@@ -168,6 +189,9 @@ clip to `OUT/_data/checks/`. **Open every check sheet** (read the image) before 
 - a split screen where one view would be better, or the reverse
 - captions covering faces
 - captions wrapping onto two lines
+- a caption that doesn't match what is said
+- moments listed in `warnings` (a caption touching a chin): they are in `<name> - warnings.jpg`
+- `clip_format: topic`: the subject cut off in the picture (`--image-focus`), or the title band hard to read
 
 Fix the shots JSON or the settings, rebuild that one clip and render it again on its own
 (`render.py RUN/clip_3.json ...`). It keeps its number and its current file name, even after organize.py
@@ -186,6 +210,8 @@ post text for every platform in `post_platforms`. Every clip gets the full set a
 - **search tags**: keywords people actually type
 - a **pinned comment** that starts a conversation. The owner posts and pins it by hand: the API can't pin comments
 - a **suggested posting time**
+- with a subject picture (`--image`) by someone else: **its credit**, in the caption of every app: "Photo: <author>,
+  <license>" and "cropped" in the caption's language. Creative Commons BY licenses require it
 - a caption for every other app in `post_platforms` (by default an **Instagram Reels caption**), each written for
   that app (see `references/youtube.md`)
 
@@ -203,20 +229,10 @@ Then tidy the folder: `python SKILL/scripts/organize.py "OUT"`. It renames every
 to `NN - <post title>`, keeps the ranked order, moves the post files to `_data/`, and writes `posts.md` with all
 the post text. Upload with the renamed paths it prints.
 
-## 9. Upload (only when `upload_to: youtube`)
+## 9. Upload: not used
 
-- `youtube_upload.py whoami`. If no channel is connected, walk the user through the one-time setup in
-  `references/youtube.md`. They do the Google sign-in themselves; never handle their password.
-- When `youtube_channel` isn't `default`, add `--channel "<youtube_channel>"` to every youtube_upload.py command.
-  Each channel has its own sign-in, and the script stops if the signed-in channel is a different one.
-- Publish times: `youtube_upload.py schedule --count N --settings RUN/settings.json`. Put the time into each
-  meta's `publish_at` when `privacy: scheduled`. The upload refuses `scheduled` without a time, a time with no
-  timezone, or a time in the past, before anything is sent.
-- `review_before_publish: true`: upload everything as private, give the user the links, and wait for an OK
-  before running `youtube_upload.py publish <id>` (or `--at <time>`). With `false`, upload with the final privacy.
-- `youtube_upload.py upload <mp4> --meta <meta.json>` per clip. Respect `max_uploads_per_day`. The free API
-  quota allows about 6 uploads a day, and new API projects can only upload private videos until Google audits them.
-- Run `posts.py "OUT"` again so posts.md shows the links.
+This fork delivers the finished file and the post text; the user approves and posts by hand. Don't run
+`youtube_upload.py`, don't set up a channel and don't turn `upload_to` on.
 
 ## 10. Finish
 

@@ -13,15 +13,20 @@ import importlib
 import shutil
 import subprocess
 import sys
+import urllib.request
 
-from common import HOME, PUBLIC, RUNS, SKILL_DIR, WORKSPACE, utf8
+from common import FACE_MODEL, HOME, PUBLIC, RUNS, SKILL_DIR, WORKSPACE, utf8
 
 REQUIRED = {  # import name -> pip spec
     "yt_dlp": "yt-dlp",
-    "cv2": "opencv-python-headless<5",  # OpenCV 5 dropped the Haar face detector
+    "cv2": "opencv-python-headless>=4.8,<5",  # 4.8 is the first that loads the 2023mar YuNet model
     "numpy": "numpy",
 }
-WHISPER = {"faster_whisper": "faster-whisper"}
+# YuNet face detector from the official OpenCV Zoo (MIT license, Shiqi Yu), checked after the download
+FACE_MODEL_URL = ("https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/"
+                  "face_detection_yunet_2023mar.onnx")
+FACE_MODEL_SHA256 = "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
+WHISPER = {"faster_whisper": "faster-whisper", "av": "av<19"}  # faster-whisper 1.2.1 fails with PyAV 19
 YOUTUBE = {
     "googleapiclient": "google-api-python-client",
     "google_auth_oauthlib": "google-auth-oauthlib",
@@ -35,13 +40,34 @@ def has_module(name):
     except Exception:
         return False
     if name == "cv2":
-        return hasattr(mod, "CascadeClassifier")
+        return hasattr(mod, "FaceDetectorYN")
     return True
 
 
 def pip_install(specs):
     if specs:
         subprocess.run([sys.executable, "-m", "pip", "install", "-q", *specs], check=False)
+
+
+def face_model(install):
+    """True when the face detection model is in place and is the exact official file."""
+    good = lambda data: hashlib.sha256(data).hexdigest() == FACE_MODEL_SHA256
+    if FACE_MODEL.exists() and good(FACE_MODEL.read_bytes()):
+        return True
+    if not install:
+        return False
+    try:
+        with urllib.request.urlopen(FACE_MODEL_URL, timeout=60) as r:
+            data = r.read()
+    except OSError as e:
+        print(f"  downloading the face detection model failed: {e}")
+        return False
+    if not good(data):
+        print("  the downloaded face detection model is not the expected file (checksum differs): not installed")
+        return False
+    FACE_MODEL.parent.mkdir(parents=True, exist_ok=True)
+    FACE_MODEL.write_bytes(data)
+    return True
 
 
 def sync_workspace(install):
@@ -115,6 +141,7 @@ def main():
         for name, spec in group.items():
             rows.append((spec, has_module(name), why))
 
+    rows.append((f"YuNet face model ({FACE_MODEL})", face_model(a.install), "required"))
     ws_ok = sync_workspace(a.install)
     rows.append((f"Remotion workspace ({WORKSPACE})", ws_ok, "required"))
 

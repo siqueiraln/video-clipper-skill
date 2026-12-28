@@ -56,13 +56,38 @@ These are tendencies, not rules. The same video can contain several kinds.
 - If the length rules force a cut in the middle of the payoff, the moment doesn't fit: skip it rather than
   cutting it badly.
 
+## Keep the meaning
+
+Before fixing the start and end, read the transcript from about a minute before to a minute after the moment. The cut
+must not change what the person meant:
+- a joke, irony, a hypothetical ("if I did that...") or someone else's words being retold can't come across as the
+  speaker's own serious statement
+- a "but", a correction or a denial that comes right after belongs in the clip, or the moment is skipped
+- an answer goes with its question whenever the question changes what it means
+
+If the clip can't be cut without twisting it, skip it.
+
+## The title
+
+The title says **who** it is and **what happened**, as told in the clip. This is the on-screen title and the base of
+the post title.
+- Good: "Ana conta que vendeu o carro para pagar o primeiro show". Bad: "Eu quero leite, caramba!" - a loose quote
+  tells a stranger neither who nor what.
+- Use the name viewers know. If you aren't sure who is speaking, find out (episode title, description) or ask. Never
+  guess.
+- Stay faithful: names, numbers and claims only as spoken. Told, thought or joked is not "did": write "conta que",
+  "diz que", "brinca que".
+- Note the spoken line that backs the title, word for word with its time, in `RUN/profile.md` and in the ranked list.
+  No line backs it: change the title.
+- Up to about 90 characters. In `clip_format: topic` it fits the band in up to 3 lines; around 60 reads best.
+
 ## The ranked list
 
 Show the user something they can decide from quickly:
 
-| # | Time | Length | Working title | Opens with | Why it works |
-|---|---|---|---|---|---|
-| 1 | 18:20-18:59 | 39 s | The "beautiful" ghost | "Genuinely, you believe in ghosts?" | a full story with a twist; huge laugh at the end |
+| # | Time | Length | Title | Line that backs it | Opens with | Why it works |
+|---|---|---|---|---|---|---|
+| 1 | 18:20-18:59 | 39 s | Ravi says the ghost he saw was "beautiful" | 18:41 "she was honestly beautiful" | "Genuinely, you believe in ghosts?" | a full story with a twist; huge laugh at the end |
 
 Mark candidates that rely on someone else's footage (memes, clips being reacted to, broadcasts), so the user
 can weigh the copyright risk.

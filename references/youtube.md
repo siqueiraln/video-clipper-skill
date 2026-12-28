@@ -60,7 +60,7 @@ Aim for what makes a viewer tap and stay. Nobody can guarantee virality: never p
 
 Use what fits this clip. Never copy titles or hashtags that don't describe it.
 
-**Title** (`title_style`):
+**Title** (`title_style`): the rule in `picking-moments.md` ("The title") comes first; the style only shapes the wording.
 - `hook`: create curiosity without lying ("He saw the same ghost in two places at once").
 - `punchline`: lead with the funniest or most shocking line, made understandable out of context.
 - `question`: one the clip answers ("Can you date someone 20 years older?").
@@ -116,6 +116,7 @@ People posting by hand usually cross-post the same vertical clip. Write each app
 **On every platform**
 - Hashtags must describe the clip. Stuffing popular unrelated tags gets the post shown to the wrong people,
   and can break the platform's spam rules.
+- A subject picture by someone else: its author, license and "cropped", in the caption of every app.
 - The credit line goes in the YouTube description. On Instagram and TikTok, credit the original creator with
   a short "via @creator" when their handle is known.
 

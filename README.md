@@ -1,5 +1,16 @@
 # Video Clipper
 
+> **This is a fork** of [justkalesh/video-clipper-skill](https://github.com/justkalesh/video-clipper-skill), by
+> justkalesh, adapted for podcast clips in Portuguese. **[Leia em português](README.pt-BR.md).** Same MIT license.
+> What changed:
+> - faces are found with YuNet, which also sees profiles, instead of the frontal Haar cascade
+> - a new frame, `clip_format: topic`: subject picture on top, title band in the middle, the speaker below
+> - titles say who and what happened, backed by a spoken line, and the cut must keep the meaning
+> - Portuguese captions, and personal settings in a `settings.local.md` outside the repository
+> - uploading is not used: `youtube_upload.py` is the original's, untouched, and the instructions don't call it
+>
+> The rest of this page is the original README.
+
 A Claude skill that turns any long video into short, ready-to-post clips, and can post them to YouTube.
 
 Give it a YouTube link (or any link yt-dlp supports, or a video file on your computer). It finds the best moments
@@ -38,7 +49,7 @@ One folder per source video, named after it, e.g. `out/clips/Why GTA 6 Graphics 
 | `01 - <title>.srt` | Subtitles (if `export_srt` is on) |
 | `_data/01 - <title>.meta.json` | Post text and upload info: YouTube title, description, hashtags, tags; Instagram caption (and TikTok, if in `post_platforms`); pinned comment; suggested posting time |
 | `posts.md` | All of that, copy-ready, for every clip, with YouTube links once uploaded |
-| `_data/checks/01 - <title>.jpg` | An 8-frame contact sheet used to check the clip |
+| `_data/checks/01 - <title>.jpg` | A contact sheet (a frame every 2.5 s) used to check the clip |
 | `_data/render_results.json` | Size, length and audio level of every render |
 
 When the clips aren't uploaded automatically, Claude also gives the full post text for every clip right in the
@@ -246,7 +257,7 @@ is in [`references/picking-moments.md`](references/picking-moments.md).
 | one face (or several close together) | `single` | vlog, talking head, stage |
 | no faces | `content` | gameplay, B-roll, slides, scenery |
 
-4. **Faces.** OpenCV's face detector runs on every third frame. Detections across frames are grouped into people.
+4. **Faces.** OpenCV's YuNet face detector (profiles included) runs on every third frame. Detections across frames are grouped into people.
    Faces under ~55% the size of the main one are ignored: they're posters, photos and TV screens in the background.
 5. **Settings decide the panels:**
    - `angle_mode: single` keeps one view (`single_focus` says which)
@@ -309,7 +320,7 @@ Every decision is written to `shots_N.json`, which can be edited by hand.
   background music (added after the boost, so it isn't boosted), then levels loudness to −14 LUFS (what Shorts
   and Reels normalise to) in two passes, so the level is accurate
 - saves the cover image (the sharpest of five frames) and `.srt`
-- **checks** size, length and audio, and makes an 8-frame contact sheet
+- **checks** size, length and audio, and makes a contact sheet with a frame every 2.5 s
 
 A clip's number comes from its rank, so re-rendering one clip on its own keeps its number and file name.
 Temporary files are kept per video, so two runs can render at the same time.
@@ -456,7 +467,7 @@ Reports and fixes for the untested parts are very welcome.
 
 ### Known limits
 
-- **Faces** come from OpenCV's frontal detector. Side profiles, masks, heavy shadow and tiny faces can be missed,
+- **Faces** come from OpenCV's YuNet detector. Turned-away heads, masks, heavy shadow and tiny faces can be missed,
   and the shot then falls back to the centre or the whole picture. Claude checks the contact sheets and fixes by
   hand.
 - **"Speaker" focus** (`single_focus: speaker`) follows whoever's mouth is moving, from the picture alone (no
@@ -496,5 +507,9 @@ uploads, Creative Commons, permission), or give the skill a local file instead.
 individuals, for-profit companies of up to 3 people, and non-profits. Larger companies need a paid
 [company license](https://www.remotion.pro/license). This skill's MIT license doesn't cover Remotion: check
 which case you're in.
+
+**YuNet face model.** `setup.py --install` downloads `face_detection_yunet_2023mar.onnx` from the official
+[OpenCV Zoo](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) and checks its SHA-256. The
+model is MIT licensed (Copyright (c) 2020 Shiqi Yu). It isn't stored in this repository.
 
 **This skill** is released under the [MIT License](LICENSE).

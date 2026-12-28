@@ -12,6 +12,7 @@ HOME = Path(os.environ.get("VIDEO_CLIPPER_HOME", Path.home() / ".video-clipper")
 WORKSPACE = HOME / "workspace"          # Remotion project (made by setup.py)
 PUBLIC = WORKSPACE / "public"           # everything a clip plays must live under here
 RUNS = HOME / "runs"                    # per-video working files (transcripts, shots, clip data)
+FACE_MODEL = HOME / "models" / "face_detection_yunet_2023mar.onnx"  # YuNet, downloaded by setup.py
 
 
 def utf8():
@@ -75,6 +76,31 @@ def output_size(settings):
     if o == "portrait":
         return r, even(r * 5 / 4)
     return r, even(r * 16 / 9)
+
+
+# clip_format: topic. Subject picture on top, title band in the middle, the person talking below.
+TOPIC_BAND = (460 / 1920, 660 / 1920)  # where the band starts and ends, as a share of the height
+TOPIC_END = 1800 / 1920  # the speaker's part fades to black here, under the app's description: a shorter part shows more
+                         # of the shot, which is what leaves room for the captions under a close face
+# what TikTok's own interface covers on a 1080x1920 screen: search bar, buttons, description
+TOPIC_SAFE = {"top": 130, "left": 60, "right": 140, "bottom": 484}
+
+
+TOPIC_FONT = 84  # largest caption size, px at 1080 wide
+
+
+def topic_caption(w, h, font=TOPIC_FONT):
+    """(centre, half height) of the topic format's captions: as low as the app's description allows."""
+    scale = min(w, h) / 1080
+    half = min(font, TOPIC_FONT) * scale * 0.6  # half a caption line, outline included
+    return h - TOPIC_SAFE["bottom"] * scale - half, half
+
+
+def topic_boxes(w, h):
+    """(picture, band, speaker) output rects of the topic format."""
+    y1, y2 = (int(round(h * v / 2) * 2) for v in TOPIC_BAND)
+    y3 = int(round(h * TOPIC_END / 2) * 2)
+    return [0, 0, w, y1], [0, y1, w, y2 - y1], [0, y2, w, y3 - y2]
 
 
 def need(cmd):

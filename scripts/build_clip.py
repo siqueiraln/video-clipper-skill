@@ -3,7 +3,8 @@
 Usage:
   python build_clip.py --run RUN_DIR --shots shots_1.json --start 1100.25 --end 1158.9 --id 1 \
       --title "Clip title" --settings run_settings.json --out clip_1.json \
-      [--captions captions_1.tokens.txt | captions_1.phrases.txt] [--emphasis "word,another"]
+      [--captions captions_1.tokens.txt | captions_1.phrases.txt] [--emphasis "word,another"] \
+      [--image subject.jpg [--image-focus "50% 30%"] [--image-full 50.6-51.7]]   (clip_format: topic)
   python build_clip.py --run RUN_DIR --start 1100.25 --end 1158.9 --list-words
       prints the exact words a tokens file must match, one per line (time, word)
 
@@ -18,15 +19,24 @@ Captions come from one of three places:
                   Use it for translations, where words don't map 1:1; words are spread across each phrase.
 """
 import argparse
+import hashlib
+import math
 import re
 import shutil
 import sys
 from pathlib import Path
 
-from common import PUBLIC, load_json, parse_time, save_json, utf8
+from common import (PUBLIC, TOPIC_FONT, TOPIC_SAFE, load_json, parse_time, save_json, topic_boxes, topic_caption,
+                    utf8)
 
 WINDOW_SLACK = 0.05  # a word starting this much before the clip start still belongs to it
 FILLERS = {"um", "uh", "umm", "uhh", "uhm", "er", "erm", "ah", "hmm", "mm", "mhm"}
+# "um" is a filler in English and the word "a / one" in Portuguese
+FILLERS_BY_LANGUAGE = {"pt": {"hum", "hmm", "hm", "ãh", "ahn", "ãhn", "uh", "uhh", "uhm", "éé", "ééé"}}
+# in these languages only a repeated linking word is a stutter ("eu eu", "que que"); "já já", "muito muito" and
+# "10 10" are said on purpose. Any other language drops every repeated word.
+STUTTERS_BY_LANGUAGE = {"pt": {"eu", "que", "de", "e", "o", "a", "os", "as", "um", "uma", "do", "da", "no", "na", "em",
+                               "com", "pra", "para", "por", "se", "é", "ele", "ela", "você", "mas"}}
 MARKERS = {"हंसी": "laughs", "संगीत": "music", "तालियां": "applause", "हँसी": "laughs"}
 SCHEMES = {"fire": "#FF2D2D", "gold": "#FFD60A", "neon": "#39FF14", "ice": "#4CC9F0", "mono": "#FFFFFF"}
 
@@ -80,22 +90,39 @@ def spoken_in(words, start, end):
     return [w for w in words if start - WINDOW_SLACK <= w["t"] < end and not w.get("m")]
 
 
-def asset(path):
-    """Copy a file the clip uses (logo, music) under the workspace's public/ folder."""
-    if not path or path is True:
+def cut_words(words, start, end):
+    """A warning for each end of the clip that falls inside a word."""
+    out = []
+    for name, x in (("--start", start), ("--end", end)):
+        for w in words:
+            if not w.get("m") and w["t"] + 0.03 < x < w["e"] - 0.03:
+                out.append(f"{name} {x:.2f} cuts the word \"{w['w']}\" ({w['t']:.2f}-{w['e']:.2f}): move it, or fix the "
+                           "word's time in words.json if the sound is really somewhere else")
+    return out
+
+
+def asset(path, required=None):
+    """Copy a file the clip uses (logo, music) under the workspace's public/ folder. `required` names the setting that
+    asked for it: a missing file then stops the run."""
+    if not path or path is True or str(path).strip().lower() in ("off", "none", "auto"):
         return None
     src = Path(str(path)).expanduser()
+    if required and not src.is_file():
+        sys.exit(f"{required}: {src} not found. Fix the path or set it to off.")
     if not src.exists():
         print(f"warning: {src} not found, skipping", file=sys.stderr)
         return None
-    dest = PUBLIC / "assets" / src.name
+    # named by content, so two clips can each use their own "photo.jpg"
+    dest = PUBLIC / "assets" / f"{hashlib.sha1(src.read_bytes()).hexdigest()[:10]}{src.suffix.lower()}"
     dest.parent.mkdir(parents=True, exist_ok=True)
-    if not dest.exists() or dest.stat().st_size != src.stat().st_size:
+    if not dest.exists():
         shutil.copy2(src, dest)
-    return f"assets/{src.name}"
+    return f"assets/{dest.name}"
 
 
-def caption_words(words, start, end, captions, s, emphasis):
+def caption_words(words, start, end, captions, s, emphasis, language=""):
+    code = (language or "").lower().split("-")[0]
+    fillers, stutters = FILLERS_BY_LANGUAGE.get(code, FILLERS), STUTTERS_BY_LANGUAGE.get(code)
     window = [w for w in words if start - WINDOW_SLACK <= w["t"] < end]
     spoken = spoken_in(words, start, end)
     toks = []
@@ -131,10 +158,10 @@ def caption_words(words, start, end, captions, s, emphasis):
         prev = None
         for w in spoken:
             b = bare(w["w"])
-            if s.get("remove_fillers", True) and (b in FILLERS or (prev is not None and b and b == prev)):
-                prev = b
+            repeated = b and b == prev and (stutters is None or b in stutters)
+            prev = None if stutters is not None and w["w"][-1:] in ",.!?" else b  # "é, é" is said on purpose
+            if s.get("remove_fillers", True) and (b in fillers or repeated):
                 continue
-            prev = b
             toks.append({"t": w["t"], "e": w["e"], "w": w["w"], "emph": False})
     if toks and toks[0]["w"][:1].islower():  # a clip often starts mid-sentence in the source
         toks[0]["w"] = toks[0]["w"][0].upper() + toks[0]["w"][1:]
@@ -221,6 +248,24 @@ def caption_y(panels, faces, s, out_w, out_h):
     return round(cands[best])
 
 
+def place_topic_captions(pages, segs, s, out_w, out_h, fps, start):
+    """The topic format has one spot for captions, right above the app's description: analyze_shots.py frames the
+    speaker to leave it free. Returns a warning, with its time, for every caption that still touches a face."""
+    y, half = topic_caption(out_w, out_h, float(s.get("font_size", 108) or 108))
+    slack, out = half * 0.2, []
+    for p in pages:
+        p["y"] = round(y)
+        t0, t1 = start + p["startMs"] / 1000, start + p["endMs"] / 1000
+        hit = [f for x in segs for f in x.get("faces", [])
+               if len(f) > 3 and t0 <= f[3] < t1 and f[1] + f[2] * 0.5 > y - half + slack
+               and f[1] - f[2] * 0.5 < y + half]
+        if len(hit) > 1:  # a single sample is detector noise
+            deep = max(f[1] + f[2] * 0.5 for f in hit) - (y - half)
+            out.append({"atMs": round((p["startMs"] + p["endMs"]) / 2), "text": " ".join(w["text"] for w in p["words"]),
+                        "problem": f"caption {deep:.0f} px over a chin"})
+    return out
+
+
 def place_captions(pages, segs, s, out_w, out_h, fps):
     """One height per caption, held while it's on screen, so a caption that runs across a camera cut doesn't jump.
     It starts from the default spot of the shot the caption mostly sits in and avoids the faces of every shot it
@@ -234,6 +279,14 @@ def place_captions(pages, segs, s, out_w, out_h, fps):
         home = segs[max(over)[1]]
         faces = [f for _, i in over for f in segs[i].get("faces", [])]
         p["y"] = caption_y(home["panels"], faces, s, out_w, out_h)
+
+
+def fade_of(s):
+    """fade_ms. `auto` is short in the topic format: clips start and end on a word, and a long fade swallows it."""
+    v = s.get("fade_ms", "auto")
+    if v in (None, "", "auto"):
+        return 40.0 if s.get("clip_format") == "topic" else 250.0
+    return float(v or 0)
 
 
 def style_of(s):
@@ -258,7 +311,7 @@ def style_of(s):
         "titlePosition": title_pos if title_pos in ("top", "split", "bottom") else "top",
         "titleDuration": s.get("title_duration", "full"),
         "titleBg": custom.get("title_bg", "#FFFFFF"), "titleText": custom.get("title_text", "#111111"),
-        "watermark": asset(s.get("watermark")),
+        "watermark": asset(s.get("watermark"), "watermark"),
         "watermarkPosition": s.get("watermark_position", "top_right"),
         "progressBar": bool(s.get("progress_bar", False)),
         "endCard": s.get("end_card") if isinstance(s.get("end_card"), str) and s.get("end_card") else None,
@@ -266,10 +319,17 @@ def style_of(s):
         "seamPx": float(s.get("seam_px", 8) or 0),
         "seamColor": s.get("seam_color", "#000000"),
         "backgroundFill": s.get("background_fill", "blur"),
-        "fadeMs": float(s.get("fade_ms", 250) or 0),
+        "fadeMs": fade_of(s),
         "music": asset(s.get("background_music")),
         "musicVolume": float(s.get("music_volume", 0.08) or 0.08),
     }
+
+
+def topic_of(s, image, focus, full, out_w, out_h):
+    picture, band, speaker = topic_boxes(out_w, out_h)
+    return {"image": asset(image), "imageFocus": focus, "imageFull": full, "imageBox": picture, "bandBox": band,
+            "speakerBox": speaker,
+            "bandBg": s.get("band_bg") or "#D0021B", "bandText": s.get("band_text") or "#FFFFFF", "safe": TOPIC_SAFE}
 
 
 def main():
@@ -287,9 +347,14 @@ def main():
     ap.add_argument("--captions")
     ap.add_argument("--emphasis", default="")
     ap.add_argument("--out")
+    ap.add_argument("--image", help="clip_format: topic - picture of the subject, shown above the title band")
+    ap.add_argument("--image-focus", default="50% 30%", help="which part of the picture to keep: \"x%% y%%\"")
+    ap.add_argument("--image-full", action="append", default=[], metavar="START-END",
+                    help="the picture fills the screen behind the band for this stretch (times of the original video)")
     a = ap.parse_args()
     start, end = parse_time(a.start), parse_time(a.end)
-    words = load_json(Path(a.run) / "words.json")["words"]
+    transcript = load_json(Path(a.run) / "words.json")
+    words = transcript["words"]
     if a.list_words:
         for w in spoken_in(words, start, end):
             print(f"{w['t']:9.2f}  {w['w']}")
@@ -298,6 +363,12 @@ def main():
         sys.exit("--shots, --settings and --out are required (except with --list-words)")
     s = load_json(a.settings, {})
     shots = load_json(a.shots)
+
+    topic = shots.get("format") == "topic"
+    if topic != (s.get("clip_format") == "topic"):
+        sys.exit("clip_format changed since the shots were analysed: run analyze_shots.py again")
+    if topic and not (a.title.strip() and a.image and Path(a.image).expanduser().is_file()):
+        sys.exit("clip_format: topic needs --title and --image (an existing picture file)")
 
     src_path = Path(shots["source"]["path"]).resolve()
     try:
@@ -311,10 +382,16 @@ def main():
     fps = round(src_fps) if fps_set in ("source", None, "") else min(int(fps_set), round(src_fps))
     dur = round((end - start) * fps)
 
+    first = round((start - offset) * fps)  # the clip really starts on this frame of the file, not exactly at `start`
+
+    def frame_at(t):
+        """The first output frame that shows what the source shows from t on (a cut must switch on that very frame)."""
+        return math.ceil((t - offset) * fps - first - 0.05)
+
     segs = []
     for x in shots["segments"]:
-        f0 = max(round((x["start"] - start) * fps), 0)
-        f1 = min(round((x["end"] - start) * fps), dur)
+        f0 = max(frame_at(x["start"]), 0)
+        f1 = min(frame_at(x["end"]), dur)
         if f1 <= f0:
             continue
         panels = []
@@ -337,10 +414,18 @@ def main():
     for x, y in zip(segs, segs[1:]):
         y["from"] = x["to"]
 
-    toks, markers, bleeps = caption_words(words, start, end, a.captions, s, a.emphasis)
+    for warning in cut_words(words, start, end):
+        print(f"warning: {warning}", file=sys.stderr)
+    language = transcript.get("language")  # empty for a subtitle file with no language in its name
+    if not language and s.get("spoken_language") not in (None, "", "auto"):
+        language = str(s["spoken_language"])
+    toks, markers, bleeps = caption_words(words, start, end, a.captions, s, a.emphasis, language)
     pages = paginate(toks, markers, s, start)
     out_w, out_h = shots["out"]["w"], shots["out"]["h"]
-    if s.get("caption_position", "auto") == "auto":
+    touching = []
+    if topic:
+        touching = place_topic_captions(pages, segs, s, out_w, out_h, fps, start)
+    elif s.get("caption_position", "auto") == "auto":
         place_captions(pages, segs, s, out_w, out_h, fps)
     for x in segs:
         x.pop("faces", None)
@@ -349,13 +434,22 @@ def main():
     clip = {
         "id": a.id, "rank": rank, "title": a.title, "fps": fps, "width": out_w, "height": out_h,
         "src": rel, "sourceW": shots["source"]["w"], "sourceH": shots["source"]["h"],
-        "startFrame": round((start - offset) * fps), "durationInFrames": dur,
+        "startFrame": first, "durationInFrames": dur,
         "segments": segs, "pages": pages, "bleeps": bleeps, "style": style_of(s),
         "meta": {"start": start, "end": end},
     }
+    if topic:
+        clip["topic"] = topic_of(s, a.image, a.image_focus, [
+            [frame_at(parse_time(t)) for t in re.split(r"\s*-\s*(?=\d)", span.strip(), maxsplit=1)]
+            for span in a.image_full], out_w, out_h)
+        clip["warnings"] = touching
+        clip["style"].update(captionPosition="auto", fontSize=min(clip["style"]["fontSize"], TOPIC_FONT))
     save_json(a.out, clip)
     print(f"{a.id}: {dur / fps:.1f}s, {out_w}x{out_h}@{fps}, {len(segs)} shots, {len(pages)} caption groups"
           + (f", {len(bleeps)} bleeps" if bleeps else ""))
+    for w in touching:
+        print(f"warning: {start + w['atMs'] / 1000:.2f} \"{w['text']}\": {w['problem']}. Reframe that shot in the shots file",
+              file=sys.stderr)
     for p in pages[:6]:
         print(f"  {p['startMs'] / 1000:6.2f}  " + " ".join(w["text"] for w in p["words"]))
 

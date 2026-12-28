@@ -3,7 +3,7 @@
 //   segments -> per shot, which source rectangles go into which panel (optionally moving over time)
 //   pages    -> caption groups with word timings
 //   style    -> caption style, colours, title, branding, audio
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Audio, Video } from "@remotion/media";
 import {
   AbsoluteFill,
@@ -56,6 +56,19 @@ export type ClipStyle = {
   musicVolume: number;
 };
 
+// clip_format: topic. The segments' panels already sit in the speaker's part of the frame.
+export type Topic = {
+  image: string;
+  imageFocus: string;
+  imageFull?: [number, number][]; // frames where the picture fills the screen behind the band
+  imageBox: Rect;
+  bandBox: Rect;
+  speakerBox?: Rect; // its lower edge fades to black
+  bandBg: string;
+  bandText: string;
+  safe: { top: number; left: number; right: number; bottom: number }; // covered by the app, px at 1080 wide
+};
+
 export type ClipData = {
   id: string;
   title: string;
@@ -70,6 +83,7 @@ export type ClipData = {
   segments: Segment[];
   pages: Page[];
   style: ClipStyle;
+  topic?: Topic;
 };
 export type ClipProps = { data: ClipData };
 
@@ -120,19 +134,18 @@ const CLAMP = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
 const SYSTEM_FONTS = ["segoe ui black", "segoe ui", "arial black", "arial", "impact", "verdana", "tahoma", "georgia"];
 
 // Load a Google Font when the chosen font isn't a common system font; fall back silently if it can't be fetched.
-const useFont = (font: string) => {
+// Returns true once the font can be measured.
+const useFont = (font: string): boolean => {
   const [handle] = useState(() =>
     SYSTEM_FONTS.includes(font.toLowerCase()) ? null : delayRender(`font ${font}`, { timeoutInMilliseconds: 20000 }),
   );
+  const [ready, setReady] = useState(handle === null);
+  useEffect(() => {
+    if (ready && handle !== null) continueRender(handle);
+  }, [ready, handle]);
   useEffect(() => {
     if (handle === null) return;
-    let done = false;
-    const finish = () => {
-      if (!done) {
-        done = true;
-        continueRender(handle);
-      }
-    };
+    const finish = () => setReady(true);
     const family = encodeURIComponent(font).replace(/%20/g, "+");
     const tries = [`${family}:wght@900`, `${family}:wght@700`, family];
     const attempt = (i: number) => {
@@ -148,6 +161,7 @@ const useFont = (font: string) => {
     const t = setTimeout(finish, 10000);
     return () => clearTimeout(t);
   }, [font, handle]);
+  return ready;
 };
 
 const srcAt = (panel: Panel, frame: number): [number, number] => {
@@ -266,6 +280,111 @@ const Title: React.FC<{ data: ClipData; y: number; scale: number }> = ({ data, y
   );
 };
 
+// The largest text size at which the title fits the band in at most 3 lines, measured with the real font, and the
+// lines themselves, evened out so the last one isn't a lone word.
+const fitTitle = (text: string, family: string, maxW: number, maxH: number, scale: number) => {
+  const ctx = document.createElement("canvas").getContext("2d")!;
+  const words = text.trim().split(/\s+/);
+  const wrap = (width: number) => {
+    const lines: string[] = [];
+    let cur = "";
+    for (const w of words) {
+      const next = cur ? `${cur} ${w}` : w;
+      if (cur && ctx.measureText(next).width > width) {
+        lines.push(cur);
+        cur = w;
+      } else cur = next;
+    }
+    return cur ? [...lines, cur] : lines;
+  };
+  const widest = (lines: string[]) => Math.max(...lines.map((l) => ctx.measureText(l).width));
+  let size = 88 * scale;
+  for (; ; size -= 2 * scale) {
+    ctx.font = `900 ${size}px ${family}`;
+    let lines = wrap(maxW);
+    if ((lines.length <= 3 && lines.length * size * 1.14 <= maxH && widest(lines) <= maxW) || size <= 20 * scale) {
+      for (let w = maxW - 10; w > 0; w -= 10) {
+        const tighter = wrap(w);
+        if (tighter.length > lines.length || widest(tighter) > w) break;
+        lines = tighter;
+      }
+      return { size, lines };
+    }
+  }
+};
+
+const TopicView: React.FC<{ data: ClipData; topic: Topic; scale: number; fontReady: boolean }> = ({
+  data,
+  topic,
+  scale,
+  fontReady,
+}) => {
+  const frame = useCurrentFrame();
+  const full = (topic.imageFull ?? []).some(([a, b]) => frame >= a && frame < b);
+  const [ix, iy, iw, ih] = full ? [0, 0, data.width, data.height] : topic.imageBox;
+  const [bx, by, bw, bh] = topic.bandBox;
+  const speakerEnd = topic.speakerBox ? topic.speakerBox[1] + topic.speakerBox[3] : data.height;
+  const family = `'${data.style.font}', 'Montserrat', 'Segoe UI Black', 'Arial Black', 'Helvetica Neue', Arial, sans-serif`;
+  const { size, lines } = useMemo(
+    () => fitTitle(data.title, family, bw - 96 * scale, bh - 32 * scale, scale),
+    [data.title, family, bw, bh, scale, fontReady],
+  );
+  const zoom = data.style.zoomOnStatic ? interpolate(frame, [0, data.durationInFrames], [1, 1.06], CLAMP) : 1;
+  return (
+    <>
+      {speakerEnd < data.height ? (
+        <div
+          style={{
+            position: "absolute",
+            left: 0,
+            top: speakerEnd - 160 * scale,
+            width: data.width,
+            height: 162 * scale,
+            background: "linear-gradient(to bottom, rgba(0,0,0,0), #000)",
+          }}
+        />
+      ) : null}
+      <div style={{ position: "absolute", left: ix, top: iy, width: iw, height: ih, overflow: "hidden" }}>
+        <Img
+          src={staticFile(topic.image)}
+          style={{
+            width: "100%",
+            height: "100%",
+            objectFit: "cover",
+            objectPosition: topic.imageFocus,
+            transform: `scale(${zoom})`,
+            transformOrigin: topic.imageFocus,
+          }}
+        />
+      </div>
+      <div
+        style={{
+          position: "absolute",
+          left: bx,
+          top: by,
+          width: bw,
+          height: bh,
+          background: topic.bandBg,
+          color: topic.bandText,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          fontFamily: family,
+          fontWeight: 900,
+          fontSize: size,
+          lineHeight: 1.14,
+          whiteSpace: "nowrap",
+        }}
+      >
+        {lines.map((l, i) => (
+          <div key={i}>{l}</div>
+        ))}
+      </div>
+    </>
+  );
+};
+
 const Captions: React.FC<{ data: ClipData; y: number; scale: number }> = ({ data, y, scale }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -287,8 +406,12 @@ const Captions: React.FC<{ data: ClipData; y: number; scale: number }> = ({ data
   // keep karaoke/pop/boxed captions on one line: shrink a long group to fit the width (wide fonts such as
   // Montserrat Black run out of room before max_caption_chars does). Estimated: ~0.66 em per character.
   const chars = page.words.reduce((n, w) => n + w.text.length, 0);
-  const est = base * (chars * 0.66 + Math.max(page.words.length - 1, 0) * 0.28) * 1.08;
-  const avail = data.width - 80 * scale - (boxed ? 52 * scale : 0);
+  // em, between words. The topic format gives more: the outline and the active word's growth both eat into it
+  const gap = line ? 0.25 : data.topic ? 0.36 : 0.28;
+  const est = base * (chars * 0.66 + Math.max(page.words.length - 1, 0) * gap) * 1.08;
+  const left = (data.topic?.safe.left ?? 40) * scale;
+  const right = (data.topic?.safe.right ?? 40) * scale;
+  const avail = data.width - left - right - (boxed ? 52 * scale : 0);
   const size = line ? base : base * Math.min(1, avail / Math.max(est, 1));
   const stroke = boxed ? 0 : Math.max(2, size * (line ? 0.08 : 0.13));
   const transform = pop
@@ -298,8 +421,8 @@ const Captions: React.FC<{ data: ClipData; y: number; scale: number }> = ({ data
     <div
       style={{
         position: "absolute",
-        left: 40 * scale,
-        right: 40 * scale,
+        left,
+        right,
         top: s.captionPosition === "auto" && page.y !== undefined ? page.y : y,
         transform,
         display: "flex",
@@ -311,7 +434,7 @@ const Captions: React.FC<{ data: ClipData; y: number; scale: number }> = ({ data
           display: "flex",
           flexWrap: "wrap",
           justifyContent: "center",
-          gap: `0 ${size * (line ? 0.25 : 0.28)}px`,
+          gap: `0 ${size * gap}px`,
           fontFamily: `'${s.font}', 'Montserrat', 'Segoe UI Black', 'Arial Black', 'Helvetica Neue', Arial, sans-serif`,
           fontWeight: 900,
           fontStyle: page.marker ? "italic" : "normal",
@@ -328,7 +451,9 @@ const Captions: React.FC<{ data: ClipData; y: number; scale: number }> = ({ data
           const on = !line && !page.marker && i === active;
           const hot = on || (!line && w.emph);
           const color = hot && !s.monoGrow ? s.activeColor : s.textColor;
-          const grow = on ? (s.monoGrow ? 1.18 : 1.08) : 1;
+          // topic: a long word would grow over its neighbour, so its growth is capped in em, not only in percent
+          const room = data.topic ? (s.monoGrow ? 0.24 : 0.16) / Math.max(w.text.length * 0.66, 1) : 1;
+          const grow = on ? 1 + Math.min(s.monoGrow ? 0.18 : 0.08, room) : 1;
           const glow = hot && s.glow && !s.monoGrow ? `0 0 ${size * 0.28}px ${s.activeColor}` : "";
           const drop = boxed ? "" : `0 ${size * 0.06}px 0 ${s.outlineColor}`;
           return (
@@ -352,15 +477,16 @@ const Captions: React.FC<{ data: ClipData; y: number; scale: number }> = ({ data
   );
 };
 
-const Watermark: React.FC<{ src: string; position: ClipStyle["watermarkPosition"]; scale: number }> = ({
-  src,
-  position,
-  scale,
-}) => {
+const Watermark: React.FC<{
+  src: string;
+  position: ClipStyle["watermarkPosition"];
+  scale: number;
+  safe?: Topic["safe"];
+}> = ({ src, position, scale, safe }) => {
   const m = 40 * scale;
   const pos: React.CSSProperties = {
-    top: position.startsWith("top") ? m : undefined,
-    bottom: position.startsWith("bottom") ? m : undefined,
+    top: position.startsWith("top") ? (safe ? safe.top * scale : m) : undefined,
+    bottom: position.startsWith("bottom") ? (safe ? safe.bottom * scale : m) : undefined,
     left: position.endsWith("left") ? m : undefined,
     right: position.endsWith("right") ? m : undefined,
   };
@@ -412,7 +538,7 @@ export const Clip: React.FC<ClipProps> = ({ data }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const s = data.style;
-  useFont(s.font);
+  const fontReady = useFont(s.font);
   const scale = Math.min(data.width, data.height) / 1080;
   const seg = data.segments.find((x) => frame >= x.from && frame < x.to) ?? data.segments[data.segments.length - 1];
   const seam = seamY(seg, data.height);
@@ -444,7 +570,7 @@ export const Clip: React.FC<ClipProps> = ({ data }) => {
               panel={p}
               data={data}
               trim={data.startFrame + x.from}
-              push={s.zoomOnStatic && x.panels.length === 1 && !p.track && p.mode !== "contain"}
+              push={s.zoomOnStatic && !data.topic && x.panels.length === 1 && !p.track && p.mode !== "contain"}
               length={x.to - x.from}
             />
           ))}
@@ -463,9 +589,10 @@ export const Clip: React.FC<ClipProps> = ({ data }) => {
         />
       ) : null}
       {s.music ? <Audio src={staticFile(s.music)} volume={s.musicVolume} loop /> : null}
-      {s.titleShow ? <Title data={data} y={titleY} scale={scale} /> : null}
+      {data.topic ? <TopicView data={data} topic={data.topic} scale={scale} fontReady={fontReady} /> : null}
+      {s.titleShow && !data.topic ? <Title data={data} y={titleY} scale={scale} /> : null}
       <Captions data={data} y={capY} scale={scale} />
-      {s.watermark ? <Watermark src={s.watermark} position={s.watermarkPosition} scale={scale} /> : null}
+      {s.watermark ? <Watermark src={s.watermark} position={s.watermarkPosition} scale={scale} safe={data.topic?.safe} /> : null}
       {s.progressBar ? <ProgressBar color={s.activeColor} scale={scale} /> : null}
       {s.endCard ? (
         <Sequence from={Math.max(data.durationInFrames - endFrames, 0)} durationInFrames={endFrames}>

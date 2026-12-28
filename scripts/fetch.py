@@ -40,7 +40,8 @@ def ydl(opts):
         import yt_dlp
     except ImportError:
         sys.exit("yt-dlp is not installed. Run scripts/setup.py --install")
-    base = {"quiet": True, "no_warnings": True, "noprogress": True}
+    base = {"quiet": True, "no_warnings": True, "noprogress": True,
+            "js_runtimes": {"deno": {}, "node": {}}}  # YouTube needs one; yt-dlp alone only looks for deno
     base.update(opts)
     return yt_dlp.YoutubeDL(base)
 
