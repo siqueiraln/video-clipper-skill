@@ -29,6 +29,8 @@ from common import PUBLIC, TOPIC_SAFE, load_json, parse_time, save_json, topic_b
 
 WINDOW_SLACK = 0.05  # a word starting this much before the clip start still belongs to it
 FILLERS = {"um", "uh", "umm", "uhh", "uhm", "er", "erm", "ah", "hmm", "mm", "mhm"}
+# "um" is a filler in English and the word "a / one" in Portuguese
+FILLERS_BY_LANGUAGE = {"pt": {"hum", "hmm", "hm", "ãh", "ahn", "ãhn", "uh", "uhh", "uhm", "éé", "ééé"}}
 MARKERS = {"हंसी": "laughs", "संगीत": "music", "तालियां": "applause", "हँसी": "laughs"}
 SCHEMES = {"fire": "#FF2D2D", "gold": "#FFD60A", "neon": "#39FF14", "ice": "#4CC9F0", "mono": "#FFFFFF"}
 
@@ -98,7 +100,8 @@ def asset(path):
     return f"assets/{dest.name}"
 
 
-def caption_words(words, start, end, captions, s, emphasis):
+def caption_words(words, start, end, captions, s, emphasis, language=""):
+    fillers = FILLERS_BY_LANGUAGE.get((language or "").lower().split("-")[0], FILLERS)
     window = [w for w in words if start - WINDOW_SLACK <= w["t"] < end]
     spoken = spoken_in(words, start, end)
     toks = []
@@ -134,10 +137,10 @@ def caption_words(words, start, end, captions, s, emphasis):
         prev = None
         for w in spoken:
             b = bare(w["w"])
-            if s.get("remove_fillers", True) and (b in FILLERS or (prev is not None and b and b == prev)):
-                prev = b
+            if s.get("remove_fillers", True) and (b in fillers or (prev is not None and b and b == prev)):
+                prev = None if w["w"][-1:] in ",.!?" else b
                 continue
-            prev = b
+            prev = None if w["w"][-1:] in ",.!?" else b  # "não, não" is said on purpose; "eu eu" is a stutter
             toks.append({"t": w["t"], "e": w["e"], "w": w["w"], "emph": False})
     if toks and toks[0]["w"][:1].islower():  # a clip often starts mid-sentence in the source
         toks[0]["w"] = toks[0]["w"][0].upper() + toks[0]["w"][1:]
@@ -308,7 +311,8 @@ def main():
     ap.add_argument("--image-focus", default="50% 30%", help="which part of the picture to keep: \"x%% y%%\"")
     a = ap.parse_args()
     start, end = parse_time(a.start), parse_time(a.end)
-    words = load_json(Path(a.run) / "words.json")["words"]
+    transcript = load_json(Path(a.run) / "words.json")
+    words = transcript["words"]
     if a.list_words:
         for w in spoken_in(words, start, end):
             print(f"{w['t']:9.2f}  {w['w']}")
@@ -362,7 +366,7 @@ def main():
     for x, y in zip(segs, segs[1:]):
         y["from"] = x["to"]
 
-    toks, markers, bleeps = caption_words(words, start, end, a.captions, s, a.emphasis)
+    toks, markers, bleeps = caption_words(words, start, end, a.captions, s, a.emphasis, transcript.get("language"))
     pages = paginate(toks, markers, s, start)
     out_w, out_h = shots["out"]["w"], shots["out"]["h"]
     if topic or s.get("caption_position", "auto") == "auto":
