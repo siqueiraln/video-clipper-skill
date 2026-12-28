@@ -327,6 +327,7 @@ def style_of(s):
         "watermark": asset(s.get("watermark"), "watermark"),
         "watermarkPosition": s.get("watermark_position", "top_right"),
         **text_mark(s),
+        **({"captionBounce": float(s["caption_bounce"]) / 100} if s.get("caption_bounce") else {}),
         "progressBar": bool(s.get("progress_bar", False)),
         "endCard": s.get("end_card") if isinstance(s.get("end_card"), str) and s.get("end_card") else None,
         "zoomOnStatic": bool(s.get("zoom_on_static", True)),

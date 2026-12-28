@@ -144,6 +144,8 @@ color_scheme: fire            # fire   = white text, red active word, black outl
                               # mono   = all white, the active word grows instead of changing colour
                               # auto   = picked to contrast with the video's own colours
                               # custom = use the colours below
+caption_bounce: 0             # the word being said jumps this much in size, in %, for 4 frames (0 = off; 18 is light).
+                              # Long words jump less, so they don't run into their neighbours
 custom_colors:                # only used when color_scheme: custom
   text: "#FFFFFF"
   active: "#FF2D2D"
