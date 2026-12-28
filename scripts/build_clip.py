@@ -108,6 +108,8 @@ def asset(path, required=None):
     if not path or path is True or str(path).strip().lower() in ("off", "none", "auto"):
         return None
     src = Path(str(path)).expanduser()
+    if required == "images" and src.is_dir():
+        return frames_folder(src)
     if required and not src.is_file():
         sys.exit(f"{required}: {src} not found. Fix the path or set it to off.")
     if not src.exists():
@@ -119,6 +121,20 @@ def asset(path, required=None):
     if not dest.exists():
         shutil.copy2(src, dest)
     return f"assets/{dest.name}"
+
+
+def frames_folder(src):
+    """Copy a folder of .png frames as 0001.png, 0002.png... -> (its place under public/, how many)."""
+    files = sorted(src.glob("*.png"), key=lambda f: [int(n) for n in re.findall(r"\d+", f.stem)])
+    if not files:
+        sys.exit(f"images: no .png frames in {src}")
+    name = hashlib.sha1(b"".join(hashlib.sha1(f.read_bytes()).digest() for f in files)).hexdigest()[:10]
+    dest = PUBLIC / "assets" / name
+    if len(list(dest.glob("*.png"))) != len(files):
+        dest.mkdir(parents=True, exist_ok=True)
+        for i, f in enumerate(files, 1):
+            shutil.copy2(f, dest / f"{i:04d}.png")
+    return f"assets/{name}", len(files)
 
 
 def caption_words(words, start, end, captions, s, emphasis, language=""):
@@ -515,7 +531,7 @@ def main():
             edit.zoomed(segs, zoom, fps, start, slow)
             if whole and str(s.get("picture_aspect", "auto")) == "auto":
                 edit.eyes_covered(pictures, segs, topic_boxes(out_w, out_h, whole)[0][1], fps, start)
-            hidden = full + [[p["from"], p["to"]] for p in pictures if p["full"]]
+            hidden = full + [[p["from"], p["to"]] for p in pictures if p["full"] and not p.get("over")]
             for x in segs:  # no face to cover while a picture fills the screen
                 x["faces"] = [f for f in x["faces"] if not any(f0 <= (f[3] - start) * fps < f1 for f0, f1 in hidden)]
         touching = place_topic_captions(pages, segs, s, out_w, out_h, fps, start)

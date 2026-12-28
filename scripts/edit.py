@@ -8,6 +8,9 @@ module works out where it lands in the finished clip.
   "images": [{"file": "a.jpg", "start": 60.1, "end": 62.4, "where": "top" | "full", "focus": "50% 30%",
               "move": "in" | "out" | "left" | "right" | "none", "change": "cut" | "fast", "crop": 1.0}]
             top = above the title band; full = fills the screen behind the band. No "file" = the clip's --image
+            "file" can also be a folder of numbered .png frames (an animation of yours, see-through or not, at the clip's
+            fps): it plays once from "start", on over the joints, and needs no "end". "where": "over" = such a folder, the
+            size of the whole screen, over the speaker and under the captions
   "zooms":  [{"start": 70.2, "end": 71.4, "scale": 1.2}]   quick zoom on the speaker's face, held, then back. It is made
             smaller when the head wouldn't fit between the band and the captions. "grow": true = it grows until the end and
             snaps back; "warm": 0 to 1 = the colours get warmer with it
@@ -34,7 +37,7 @@ PUSH_RATE = 0.025  # slow_push: at most this much per second
 ZOOM_IN, ZOOM_OUT = 4, 7  # frames at 30 fps
 EYES = 0.02  # where glasses end, from the face's centre, in face sizes
 HAIR, CHIN = 0.80, 0.50  # from the face's centre, in face sizes (see analyze_shots.py)
-IMAGE_KEYS = {"file": None, "start": None, "end": None, "where": ("top", "full"), "focus": None,
+IMAGE_KEYS = {"file": None, "start": None, "end": None, "where": ("top", "full", "over"), "focus": None,
               "move": ("in", "out", "left", "right", "none"), "change": ("cut", "fast"), "crop": None}
 RATE = 16000
 
@@ -168,6 +171,11 @@ def images(data, cut, asset, base, base_focus):
     out = []
     for x in data.get("images") or []:
         check(x, IMAGE_KEYS, "images")
+        if x.get("file") and Path(x["file"]).is_dir():
+            out.append(animation(x, cut, asset))
+            continue
+        if x.get("where") == "over":
+            sys.exit(f"edit file: \"where\": \"over\" needs a folder of .png frames in {x}")
         a, b = span([x.get("start", 0), x.get("end", 0)])
         found = cut.spans(a, b)
         if not found:
@@ -180,11 +188,11 @@ def images(data, cut, asset, base, base_focus):
                         "focus": x.get("focus") or ("50% 50%" if x.get("file") else base_focus),
                         "move": x.get("move", "in"), "change": x.get("change", "cut"),
                         **({"crop": max(float(x["crop"]), 1)} if x.get("crop") else {})})
-    out.sort(key=lambda p: (p["full"], p["from"]))  # the later one goes on top
+    out.sort(key=lambda p: (p.get("over", False), p["full"], p["from"]))  # the later one goes on top
     look = lambda p: (p["src"], p["full"], p["focus"], p["move"], p.get("crop"))
     one = []
     for p in out:  # the same picture on both sides of a joint is one picture, moving on without a jump
-        if one and look(one[-1]) == look(p) and one[-1]["to"] == p["from"] and p["change"] == "cut":
+        if one and not p.get("frames") and look(one[-1]) == look(p) and one[-1]["to"] == p["from"] and p["change"] == "cut":
             one[-1]["to"] = p["to"]
         else:
             one.append(p)
@@ -193,6 +201,20 @@ def images(data, cut, asset, base, base_focus):
         if q["change"] == "fast" and p["full"] == q["full"] and p["to"] == q["from"]:
             p["to"] = min(p["to"] + 4, q["to"])  # stays behind while the next one lands, so the main picture doesn't flash
     return out
+
+
+def animation(x, cut, asset):
+    """A folder of frames as a picture. Its length is its own, counted in the finished clip."""
+    if x.get("end") is not None or x.get("crop") or x.get("focus") or x.get("move"):
+        sys.exit(f"edit file: a folder of frames plays whole, without end, crop, focus or move: {x}")
+    t = parse_time(x.get("start", 0))
+    p = next((p for p in cut.pieces if p["a"] <= t < p["b"]), None)
+    if p is None:
+        sys.exit(f"edit file: the animation at {t:.2f} falls in a part that doesn't play")
+    src, n = asset(x["file"], "images")
+    at, over = cut.frame_in(p, t), x.get("where") == "over"
+    return {"from": at, "to": min(at + n, cut.frames), "src": src, "frames": n, "full": over or x.get("where") == "full",
+            "focus": "50% 50%", "move": "none", "change": "cut", **({"over": True} if over else {})}
 
 
 def sounds(data, cut, asset):
@@ -278,7 +300,7 @@ def pushes(percent, segs, zs, pictures, fps, start, height):
     way in, so the zoom starts from where it got to."""
     out, end = [], segs[-1]["to"]
     held = [(z["from"] + (0 if z.get("grow") else z["in"]), z["to"] - z["out"]) for z in zs]
-    cuts = {0, end} | {g["from"] for g in segs} | {p["from"] for p in pictures} | {f for h in held for f in h}
+    cuts = {0, end} | {g["from"] for g in segs} | {p["from"] for p in pictures if not p.get("over")} | {f for h in held for f in h}
     edges = sorted(f for f in cuts if 0 <= f <= end)
     for a, b in zip(edges, edges[1:]):
         faces = [f for g in segs for f in g["faces"] if len(f) > 3 and a <= (f[3] - start) * fps < b]

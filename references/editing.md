@@ -45,6 +45,11 @@ it lands. Nothing is required; leave out what you don't use. A relative `file` i
   punchline. The rules for the author and the license are the same as for `--image`, for every picture.
   With `topic_layout: full` the pictures come up in one strip over the speaker's chest: 6 to 9 per minute, 1 to 2 s
   each, only where they help to understand. The script warns when one would cover the eyes.
+  **Animations of your own**: `file` can be a folder of numbered .png frames made elsewhere at the clip's fps (in
+  Remotion: `render --sequence --image-format=png`), see-through or not. It plays once from `start`, for as many frames
+  as it has, and takes no `end`. In the picture's place it grows like the pictures do; with `"where": "over"` the frames
+  are the size of the screen and lie over the speaker, under the captions: keep the face and the captions free. Its
+  sound goes in `sounds`.
 - **zooms**: a quick push on the face, held until `end`. Use it on the few words that matter. The scale is a maximum:
   it is made smaller when the head wouldn't fit between the band and the captions, and the script says so.
   `"grow": true` makes it grow until `end` and snap back, and `"warm": 0.6` warms the colours with it: a good way to

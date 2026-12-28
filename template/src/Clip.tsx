@@ -69,6 +69,8 @@ type Picture = {
   move: "in" | "out" | "left" | "right" | "none";
   change: "cut" | "fast";
   crop?: number; // shows less of the picture, around the focus
+  frames?: number; // src is a folder with this many numbered .png frames
+  over?: boolean; // see-through, over the speaker
 };
 
 // x, y: the point of the frame that stays still; y follows the head ([clip frame, y]). in/out: frames to get there and back (0 = already there)
@@ -422,11 +424,11 @@ const MovingPicture: React.FC<{ picture: Picture; box: Rect; grow?: number }> = 
   const shift = picture.move === "left" ? 4 - 8 * t : picture.move === "right" ? 8 * t - 4 : 0; // % of the width
   const img = (style: React.CSSProperties) => (
     <Img
-      src={staticFile(picture.src)}
+      src={staticFile(picture.frames ? `${picture.src}/${String(Math.min(frame + 1, picture.frames)).padStart(4, "0")}.png` : picture.src)}
       style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: picture.focus, ...style }}
     />
   );
-  const drift: React.CSSProperties = grow ? {} : {
+  const drift: React.CSSProperties = grow || picture.frames ? {} : {
     transform: `translateX(${shift}%) scale(${zoom * (1.12 - 0.12 * land)})`,
     transformOrigin: shift === 0 && picture.move !== "left" && picture.move !== "right" ? picture.focus : "50% 50%",
   };
@@ -494,7 +496,7 @@ const TopicView: React.FC<{ data: ClipData; topic: Topic; scale: number; fontRea
       {(topic.images ?? [])
         .filter((p) => frame >= p.from && frame < p.to)
         .map((p, i) => (
-          <MovingPicture key={`${p.src}-${p.from}-${i}`} picture={p} box={p.full ? [0, 0, data.width, data.height] : topic.imageBox} grow={topic.imageGrow} />
+          <MovingPicture key={`${p.src}-${p.from}-${i}`} picture={p} box={p.full ? [0, 0, data.width, data.height] : topic.imageBox} grow={p.over ? undefined : topic.imageGrow} />
         ))}
       <div
         style={{
