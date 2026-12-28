@@ -20,6 +20,7 @@ Captions come from one of three places:
 """
 import argparse
 import hashlib
+import math
 import re
 import shutil
 import sys
@@ -342,10 +343,16 @@ def main():
     fps = round(src_fps) if fps_set in ("source", None, "") else min(int(fps_set), round(src_fps))
     dur = round((end - start) * fps)
 
+    first = round((start - offset) * fps)  # the clip really starts on this frame of the file, not exactly at `start`
+
+    def frame_at(t):
+        """The first output frame that shows what the source shows from t on (a cut must switch on that very frame)."""
+        return math.ceil((t - offset) * fps - first - 0.05)
+
     segs = []
     for x in shots["segments"]:
-        f0 = max(round((x["start"] - start) * fps), 0)
-        f1 = min(round((x["end"] - start) * fps), dur)
+        f0 = max(frame_at(x["start"]), 0)
+        f1 = min(frame_at(x["end"]), dur)
         if f1 <= f0:
             continue
         panels = []
@@ -380,13 +387,13 @@ def main():
     clip = {
         "id": a.id, "rank": rank, "title": a.title, "fps": fps, "width": out_w, "height": out_h,
         "src": rel, "sourceW": shots["source"]["w"], "sourceH": shots["source"]["h"],
-        "startFrame": round((start - offset) * fps), "durationInFrames": dur,
+        "startFrame": first, "durationInFrames": dur,
         "segments": segs, "pages": pages, "bleeps": bleeps, "style": style_of(s),
         "meta": {"start": start, "end": end},
     }
     if topic:
         clip["topic"] = topic_of(s, a.image, a.image_focus, [
-            [round((parse_time(t) - start) * fps) for t in re.split(r"\s*-\s*(?=\d)", span.strip(), maxsplit=1)]
+            [frame_at(parse_time(t)) for t in re.split(r"\s*-\s*(?=\d)", span.strip(), maxsplit=1)]
             for span in a.image_full], out_w, out_h)
         clip["style"].update(captionPosition="auto", fontSize=min(clip["style"]["fontSize"], TOPIC_FONT))
     save_json(a.out, clip)
