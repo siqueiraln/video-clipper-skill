@@ -26,7 +26,7 @@ REQUIRED = {  # import name -> pip spec
 FACE_MODEL_URL = ("https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/"
                   "face_detection_yunet_2023mar.onnx")
 FACE_MODEL_SHA256 = "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
-WHISPER = {"faster_whisper": "faster-whisper"}
+WHISPER = {"faster_whisper": "faster-whisper", "av": "av<19"}  # faster-whisper 1.2.1 fails with PyAV 19
 YOUTUBE = {
     "googleapiclient": "google-api-python-client",
     "google_auth_oauthlib": "google-auth-oauthlib",

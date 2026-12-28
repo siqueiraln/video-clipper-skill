@@ -5,6 +5,7 @@ numpy
 
 # Optional: transcribe videos that have no subtitles
 faster-whisper
+av<19   # faster-whisper 1.2.1 fails with PyAV 19
 
 # Optional: upload to YouTube
 google-api-python-client
