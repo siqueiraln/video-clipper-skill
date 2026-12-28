@@ -122,15 +122,17 @@ class Timeline:
         """The first clip frame that shows what the source shows from t on, inside piece p."""
         return p["at"] + min(max(math.ceil((t - self.offset) * self.fps - p["first"] - 0.05), 0), p["n"])
 
+    def edge(self, p, t):
+        """frame_in for a picture: one frame off a joint is rounding, and would flash a single frame of something else,
+        so it goes on the joint."""
+        f = self.frame_in(p, t) - p["at"]
+        return p["at"] + (0 if f <= 1 < p["n"] - 1 else p["n"] if f >= p["n"] - 1 else f)
+
     def spans(self, a, b):
         """[from, to) clip frames for a stretch of the original; several when the edit split it."""
-        def edge(p, t):  # one frame off a joint is rounding: on the joint, or a single frame of something else flashes
-            f = self.frame_in(p, t) - p["at"]
-            return p["at"] + (0 if f <= 1 < p["n"] - 1 else p["n"] if f >= p["n"] - 1 else f)
-
         out = []
         for p in self.pieces:
-            f0, f1 = edge(p, a), edge(p, b)
+            f0, f1 = self.edge(p, a), self.edge(p, b)
             if f1 > f0:
                 if out and out[-1][1] == f0:
                     out[-1][1] = f1
@@ -142,8 +144,9 @@ class Timeline:
         return (p["at"] + min(max((t - p["a"]) * self.fps, 0), p["n"])) / self.fps
 
     def words(self, toks, start):
-        """Caption words moved to where they are heard, in `start` + clip time. A word goes with the part that has most
-        of it; one that falls in a shortened pause starts with the next part."""
+        """Caption words moved to where they are heard, in `start` + clip time. A word whose middle is in a part the edit
+        file asks for always stays: with the piece that has most of it or, when it falls in a shortened pause, with the
+        next piece of that part. Any other word stays only if a good share of it is heard."""
         out = []
         for k, w in enumerate(toks):
             e = max(w.get("e", w["t"] + 0.2), w["t"] + 0.01)  # a word can come with no length at all
@@ -152,12 +155,12 @@ class Timeline:
             p = self.pieces[-i]
             heard = sum(max(x[0], 0) for x in over)  # a pause cut inside a word splits it in two
             if heard <= 0.3 * (e - w["t"]):  # only a sliver of it, or nothing
-                later = [q for q in self.pieces if 0 <= q["a"] - w["t"] < 2]
-                before = any(0 <= w["t"] - q["b"] < 2 for q in self.pieces)
-                asked = any(w["t"] < y + 0.05 and e > x - 0.05 for x, y in self.asked)
-                if not (later and before and asked):
+                mid = (w["t"] + e) / 2
+                x, y = next((s for s in self.asked if s[0] <= mid <= s[1]), (1, 0))
+                own = [q for q in self.pieces if x <= (q["a"] + q["b"]) / 2 <= y]
+                if not own:
                     continue  # its part was left out
-                p = min(later, key=lambda q: q["a"])
+                p = min((q for q in own if q["a"] >= mid), key=lambda q: q["a"], default=max(own, key=lambda q: q["a"]))
             t = self.sec(p, w["t"])
             out.append((t, k, dict(w, t=start + t, e=start + max(self.sec(p, e), t + 0.05), piece=p["at"])))
         out.sort(key=lambda x: x[:2])
@@ -227,7 +230,7 @@ def animation(x, cut, asset):
     if p is None:
         sys.exit(f"edit file: the animation at {t:.2f} falls in a part that doesn't play")
     src, n = asset(x["file"], "images")
-    at, over = cut.frame_in(p, t), x.get("where") == "over"
+    at, over = min(cut.edge(p, t), cut.frames - 1), x.get("where") == "over"
     return {"from": at, "to": min(at + n, cut.frames), "src": src, "frames": n, "full": over or x.get("where") == "full",
             "focus": "50% 50%", "move": "none", "change": "cut", **({"over": True} if over else {})}
 
@@ -413,5 +416,5 @@ def load(path, data, start, end, video, offset, fps):
     if data.get("pauses"):
         parts = shorten(parts, data["pauses"], video, offset)
     line = Timeline(parts, offset, fps)
-    line.asked = asked  # before the pauses came out: only these ends can cut a word
+    line.asked = asked  # before the pauses came out: only these ends leave words out
     return data, line
