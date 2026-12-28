@@ -103,9 +103,13 @@ class Timeline:
 
     def spans(self, a, b):
         """[from, to) clip frames for a stretch of the original; several when the edit split it."""
+        def edge(p, t):  # one frame off a joint is rounding: on the joint, or a single frame of something else flashes
+            f = self.frame_in(p, t) - p["at"]
+            return p["at"] + (0 if f <= 1 < p["n"] - 1 else p["n"] if f >= p["n"] - 1 else f)
+
         out = []
         for p in self.pieces:
-            f0, f1 = self.frame_in(p, a), self.frame_in(p, b)
+            f0, f1 = edge(p, a), edge(p, b)
             if f1 > f0:
                 if out and out[-1][1] == f0:
                     out[-1][1] = f1
