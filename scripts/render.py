@@ -225,8 +225,9 @@ def join_voice(tmp, clip):
     chains = []
     for i, (first, n) in enumerate(parts):
         d = n / fps
-        fin, fout = (edge if i == 0 else 0.008), (edge if i == len(parts) - 1 else 0.008)
+        fin, fout = (min(e, d / 2) for e in (edge if i == 0 else 0.008, edge if i == len(parts) - 1 else 0.008))
         chains.append(f"[0:a]atrim={first / fps:.6f}:{(first + n) / fps:.6f},asetpts=PTS-STARTPTS,"
+                      f"apad=whole_dur={d:.6f},"  # a part past the end of the sound: silence, or the rest comes early
                       f"afade=t=in:d={fin:.3f},afade=t=out:st={d - fout:.4f}:d={fout:.3f}[p{i}]")
     graph = ";".join(chains) + ";" + "".join(f"[p{i}]" for i in range(len(parts))) + f"concat=n={len(parts)}:v=0:a=1[v]"
     out = tmp.with_suffix(".joined.mkv")
